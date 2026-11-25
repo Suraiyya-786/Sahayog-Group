@@ -301,7 +301,6 @@ doc_events = {
 }
 
 doctype_js = {
-	"Compliance Request": "public/js/compliance_request_brd.js",
 	"User": "public/js/user_compliance_reassign.js",
 }
 

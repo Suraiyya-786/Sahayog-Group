@@ -2,6 +2,8 @@
 // For license information, please see license.txt
 
 frappe.ui.form.on("Compliance Request", {
+	compliance: set_default_due_date,
+
 	refresh(frm) {
 		if (frm.is_new()) return;
 
@@ -13,6 +15,38 @@ frappe.ui.form.on("Compliance Request", {
 		const is_manager = [d.reviewer, d.department_head].includes(user);
 		const path = "sahayog_group.sahayog_group.doctype.compliance_request.compliance_request.";
 
+		// History buttons
+		frm.add_custom_button(__("Audit Trail"), () => frappe.set_route("List", "Compliance Audit Log", { compliance_request: d.name }), __("History"));
+		frm.add_custom_button(__("Evidence Versions"), () => frappe.set_route("List", "Evidence File Version", { compliance_request: d.name }), __("History"));
+
+		// Audit controls: log evidence access
+		const audit_api = "sahayog_group.sahayog_group.audit_controls.log_evidence_access";
+		const log = (file, action) => frappe.call({ method: audit_api, args: { name: d.name, file_url: file || "", action: action } });
+		if ((d.evidence_items || []).some((r) => r.file) && frm.__evidence_logged !== d.name) {
+			frm.__evidence_logged = d.name;
+			log(null, "Record Opened");
+		}
+		$(frm.wrapper).off("click.evlog").on("click.evlog", "a[href*='/files/']", function () {
+			log($(this).attr("href"), "File Opened");
+		});
+
+		// Check unacknowledged alerts
+		frappe.call({
+			method: path + "get_pending_alert_count",
+			args: { name: frm.doc.name },
+			callback(r) {
+				if (!r.message) return;
+				frm.add_custom_button(__("Acknowledge Alert"), () => {
+					frappe.call({
+						method: path + "acknowledge_alerts",
+						args: { name: frm.doc.name },
+						freeze: true,
+						callback: () => frm.reload_doc(),
+					});
+				});
+			},
+		});
+
 		const call = (method, args) => {
 			frappe.call({
 				method: path + method,
@@ -21,6 +55,7 @@ frappe.ui.form.on("Compliance Request", {
 				callback: () => frm.reload_doc(),
 			});
 		};
+
 		const guard = () => {
 			if (frm.is_dirty()) {
 				frappe.msgprint(__("Please save the record first."));
@@ -28,12 +63,14 @@ frappe.ui.form.on("Compliance Request", {
 			}
 			return true;
 		};
+
 		const add = (label, handler, primary) => {
 			frm.add_custom_button(__(label), () => { if (guard()) handler(); });
 			if (primary && frm.change_custom_button_type) {
 				frm.change_custom_button_type(__(label), null, "primary");
 			}
 		};
+
 		const simple = (label, primary) => add(label, () => call("run_action", { action: label }), primary);
 		const asking = (label, fields, primary) => add(label, () => {
 			frappe.prompt(fields, (v) => call("run_action", Object.assign({ action: label }, v)), __(label), __(label));
@@ -104,30 +141,3 @@ function set_default_due_date(frm) {
 		},
 	});
 }
-
-frappe.ui.form.on("Compliance Request", {
-	compliance: set_default_due_date,
-});
-
-// Acknowledge Alert button: shown only to a user who has an unacknowledged alert on this Request
-frappe.ui.form.on("Compliance Request", {
-	refresh(frm) {
-		if (frm.is_new()) return;
-		const path = "sahayog_group.sahayog_group.doctype.compliance_request.compliance_request.";
-		frappe.call({
-			method: path + "get_pending_alert_count",
-			args: { name: frm.doc.name },
-			callback(r) {
-				if (!r.message) return;
-				frm.add_custom_button(__("Acknowledge Alert"), () => {
-					frappe.call({
-						method: path + "acknowledge_alerts",
-						args: { name: frm.doc.name },
-						freeze: true,
-						callback: () => frm.reload_doc(),
-					});
-				});
-			},
-		});
-	},
-});
