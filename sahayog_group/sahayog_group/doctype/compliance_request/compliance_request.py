@@ -5,12 +5,21 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import (
-    add_days, add_months, add_to_date, escape_html, get_url_to_form, getdate, nowdate, now_datetime,
+    add_days,
+    add_months,
+    add_to_date,
+    escape_html,
+    get_url_to_form,
+    getdate,
+    now_datetime,
+    nowdate,
 )
+from sahayog_group.sahayog_group.audit import log_event
 
 
-MASTER_DOCTYPE = "Compliance"
-RULE_DOCTYPE = "Compliance"
+COMPLIANCE_DOCTYPE = "Compliance"
+REQUEST_DOCTYPE = "Compliance Request"
+ALERT_LOG = "Alert Log"
 
 COMPLETED = "Closed / Completed"
 SUBMITTED = "Completion Submitted"
@@ -22,6 +31,50 @@ RECURRENCE_MONTHS = {
     "Half-Yearly": 6,
     "Yearly": 12,
 }
+
+OPEN_STATUSES = [
+    "Draft",
+    "Upcoming",
+    "Action Required",
+    "In Progress",
+    "Application Submitted",
+    "Awaiting Authority / Third Party",
+    "Blocked / At Risk",
+    "Completion Submitted",
+]
+
+WORKING = ["In Progress", "Application Submitted", "Awaiting Authority / Third Party"]
+
+ACTIONS = {
+    "Start Work": {"from": ["Draft", "Upcoming", "Action Required"], "to": "In Progress", "by": "owner"},
+    "Submit Application": {"from": ["In Progress"], "to": "Application Submitted", "by": "owner"},
+    "Mark Awaiting Authority": {"from": ["Application Submitted"], "to": "Awaiting Authority / Third Party", "by": "owner"},
+    "Mark Blocked": {"from": WORKING, "to": "Blocked / At Risk", "by": "owner"},
+    "Resume Work": {"from": ["Blocked / At Risk"], "to": "In Progress", "by": "owner"},
+    "Request Closure": {"from": WORKING, "to": SUBMITTED, "by": "owner"},
+    "Approve": {"from": [SUBMITTED], "to": COMPLETED, "by": "reviewer"},
+    "Reject": {"from": [SUBMITTED], "to": SUBMITTED, "by": "reviewer"},
+    "Reopen": {"from": [COMPLETED], "to": "In Progress", "by": "manager"},
+    "Request Exception": {"from": WORKING + ["Blocked / At Risk", "Overdue", "Upcoming", "Action Required"], "to": "Exception Requested", "by": "owner"},
+    "Approve Exception": {"from": ["Exception Requested"], "to": "Exception Approved", "by": "manager"},
+    "Reject Exception": {"from": ["Exception Requested"], "to": "In Progress", "by": "manager"},
+}
+
+CEO_ROLE = "Compliance Executive"
+CHAIRMAN_OFFICE_ROLE = "Compliance Monitor"
+REQUEST_FIELDS = [
+    "name",
+    "compliance",
+    "risk_tier",
+    "status",
+    "due_date",
+    "responsible_person",
+    "backup_owner",
+    "reviewer",
+    "department_head",
+    "unit_head",
+    "central_compliance_owner",
+]
 
 
 class ComplianceRequest(Document):
@@ -47,15 +100,18 @@ class ComplianceRequest(Document):
 
     # ---------- helpers ----------
     def block(self, message):
-        """Stop the action and write the blocked attempt to a log file (BRD 8.2)."""
+        """Stop the action and write the blocked attempt to audit and logger (BRD 8.2)."""
         frappe.logger("compliance_closure").warning(
             f"{self.name or 'new'} | user={frappe.session.user} | status={self.status} | {message}"
         )
-        from sahayog_group.sahayog_group.audit import log_event
-
         log_event(
             "Closure Blocked" if self.status in CLOSURE_STATUSES else "Action Blocked",
-            "Compliance Request", self.name, request=self.name, details=message, new=self.status, commit=True,
+            REQUEST_DOCTYPE,
+            self.name,
+            request=self.name,
+            details=message,
+            new=self.status,
+            commit=True,
         )
         frappe.throw(message, title=_("Action Blocked"))
 
@@ -65,10 +121,11 @@ class ComplianceRequest(Document):
     # ---------- Rule ----------
     def set_from_rule(self):
         """Everything about the obligation comes from the Compliance."""
-        if not self.compliance or not frappe.db.exists(RULE_DOCTYPE, self.compliance):
+        if not self.compliance or not frappe.db.exists(COMPLIANCE_DOCTYPE, self.compliance):
             return
         rule = frappe.db.get_value(
-            RULE_DOCTYPE, self.compliance,
+            COMPLIANCE_DOCTYPE,
+            self.compliance,
             ["category", "department", "compliance_company", "project", "risk_tier"],
             as_dict=True,
         )
@@ -83,7 +140,7 @@ class ComplianceRequest(Document):
         # Fetch role assignments from Compliance Assignment Item
         assignments = frappe.get_all(
             "Compliance Assignment Item",
-            filters={"parent": self.compliance, "parenttype": RULE_DOCTYPE},
+            filters={"parent": self.compliance, "parenttype": COMPLIANCE_DOCTYPE},
             fields=["role", "user"],
         )
         role_map = {
@@ -107,8 +164,12 @@ class ComplianceRequest(Document):
     def set_start_date(self):
         """Stamp the day work actually began (first time the status moves past not-started)."""
         started = (
-            "In Progress", "Application Submitted", "Awaiting Authority / Third Party",
-            "Blocked / At Risk", "Completion Submitted", "Closed / Completed",
+            "In Progress",
+            "Application Submitted",
+            "Awaiting Authority / Third Party",
+            "Blocked / At Risk",
+            "Completion Submitted",
+            "Closed / Completed",
         )
         if self.status in started:
             if not self.start_date:
@@ -120,15 +181,18 @@ class ComplianceRequest(Document):
     def populate_evidence_rows(self):
         if not self.is_new() or self.evidence_items or not self.compliance:
             return
-        if not frappe.db.exists(MASTER_DOCTYPE, self.compliance):
+        if not frappe.db.exists(COMPLIANCE_DOCTYPE, self.compliance):
             return
-        master = frappe.get_doc(MASTER_DOCTYPE, self.compliance)
+        master = frappe.get_doc(COMPLIANCE_DOCTYPE, self.compliance)
         for rule in master.evidence_rules:
-            self.append("evidence_items", {
-                "evidence_type": rule.evidence_type,
-                "is_mandatory": rule.is_mandatory,
-                "is_payment_proof": rule.is_payment_proof,
-            })
+            self.append(
+                "evidence_items",
+                {
+                    "evidence_type": rule.evidence_type,
+                    "is_mandatory": rule.is_mandatory,
+                    "is_payment_proof": rule.is_payment_proof,
+                },
+            )
 
     def stamp_evidence_uploader(self):
         """Auto-stamp uploaded_by + uploaded_at on evidence rows that have a file but no uploader (BRD FR-13, Sec-7)."""
@@ -155,18 +219,20 @@ class ComplianceRequest(Document):
 
     def validate_maker_checker(self):
         # Critical records: Reviewer must be a different person
-        if (
-            self.requires_maker_checker()
-            and self.reviewer
-            and self.reviewer == self.responsible_person
-        ):
-            self.block(_("For Risk Tier {0} the Reviewer must be a different person from the Responsible Person.").format(self.risk_tier))
+        if self.requires_maker_checker() and self.reviewer and self.reviewer == self.responsible_person:
+            self.block(
+                _("For Risk Tier {0} the Reviewer must be a different person from the Responsible Person.").format(
+                    self.risk_tier
+                )
+            )
 
         # Only the assigned Reviewer can close (Administrator is not exempt, BRD section 8)
         if self.status == COMPLETED and self.has_value_changed("status"):
             if frappe.session.user != self.reviewer:
                 self.block(
-                    _("Only the assigned Reviewer ({0}) can mark this record as Closed / Completed.").format(self.reviewer)
+                    _("Only the assigned Reviewer ({0}) can mark this record as Closed / Completed.").format(
+                        self.reviewer
+                    )
                 )
 
     def validate_evidence_complete(self):
@@ -208,13 +274,17 @@ class ComplianceRequest(Document):
             if not self.application_reference_no:
                 stop(_("Application Reference No is required when the status is Application Submitted."))
             if not has_file:
-                stop(_("Upload the official acknowledgement (at least one evidence file) before marking Application Submitted."))
+                stop(
+                    _("Upload the official acknowledgement (at least one evidence file) before marking Application Submitted.")
+                )
 
         elif self.status == "Awaiting Authority / Third Party":
             if not self.next_follow_up_date:
                 stop(_("Next Follow-up Date is required when the status is Awaiting Authority / Third Party."))
             if not has_file:
-                stop(_("Upload the submission proof (at least one evidence file) before marking Awaiting Authority / Third Party."))
+                stop(
+                    _("Upload the submission proof (at least one evidence file) before marking Awaiting Authority / Third Party.")
+                )
 
         elif self.status == "Blocked / At Risk":
             if not self.blocker:
@@ -248,12 +318,15 @@ class ComplianceRequest(Document):
     def validate_duplicate(self):
         if not (self.compliance and self.due_date):
             return
-        dup = frappe.db.exists(self.doctype, {
-            "compliance": self.compliance,
-            "due_date": self.due_date,
-            "name": ["!=", self.name],
-            "status": ["not in", [COMPLETED, "Superseded / Inactive"]],
-        })
+        dup = frappe.db.exists(
+            self.doctype,
+            {
+                "compliance": self.compliance,
+                "due_date": self.due_date,
+                "name": ["!=", self.name],
+                "status": ["not in", [COMPLETED, "Superseded / Inactive"]],
+            },
+        )
         if dup:
             frappe.throw(
                 _("A similar open record already exists: {0}").format(dup),
@@ -267,7 +340,7 @@ class ComplianceRequest(Document):
         if self.status != COMPLETED or (before and before.status == COMPLETED):
             return
 
-        recurrence = frappe.db.get_value(RULE_DOCTYPE, self.compliance, "recurrence")
+        recurrence = frappe.db.get_value(COMPLIANCE_DOCTYPE, self.compliance, "recurrence")
         months = RECURRENCE_MONTHS.get(recurrence)
         if not months:
             return  # One-time compliance, no next cycle
@@ -277,44 +350,29 @@ class ComplianceRequest(Document):
             return
 
         next_due = add_months(getdate(self.due_date), months)
-        if frappe.db.exists(self.doctype, {
-            "compliance": self.compliance,
-            "due_date": next_due,
-            "status": ["!=", "Superseded / Inactive"],
-        }):
+        if frappe.db.exists(
+            self.doctype,
+            {
+                "compliance": self.compliance,
+                "due_date": next_due,
+                "status": ["!=", "Superseded / Inactive"],
+            },
+        ):
             return  # next cycle already created (e.g. by the daily auto-create job)
 
-        frappe.get_doc({
-            "doctype": self.doctype,
-            "compliance": self.compliance,
-            "responsible_person": self.responsible_person,
-            "reviewer": self.reviewer,
-            "department_head": self.department_head,
-            "backup_owner": self.backup_owner,
-            "due_date": next_due,
-            "previous_record": self.name,
-            "status": "Upcoming",
-        }).insert(ignore_permissions=True)
-
-
-# ======================= Action buttons (BRD 8.2, 10.3, 5.1, FR-20) =======================
-REQUEST_DOCTYPE = "Compliance Request"
-WORKING = ["In Progress", "Application Submitted", "Awaiting Authority / Third Party"]
-
-ACTIONS = {
-    "Start Work": {"from": ["Draft", "Upcoming", "Action Required"], "to": "In Progress", "by": "owner"},
-    "Submit Application": {"from": ["In Progress"], "to": "Application Submitted", "by": "owner"},
-    "Mark Awaiting Authority": {"from": ["Application Submitted"], "to": "Awaiting Authority / Third Party", "by": "owner"},
-    "Mark Blocked": {"from": WORKING, "to": "Blocked / At Risk", "by": "owner"},
-    "Resume Work": {"from": ["Blocked / At Risk"], "to": "In Progress", "by": "owner"},
-    "Request Closure": {"from": WORKING, "to": SUBMITTED, "by": "owner"},
-    "Approve": {"from": [SUBMITTED], "to": COMPLETED, "by": "reviewer"},
-    "Reject": {"from": [SUBMITTED], "to": SUBMITTED, "by": "reviewer"},
-    "Reopen": {"from": [COMPLETED], "to": "In Progress", "by": "manager"},
-    "Request Exception": {"from": WORKING + ["Blocked / At Risk", "Overdue", "Upcoming", "Action Required"], "to": "Exception Requested", "by": "owner"},
-    "Approve Exception": {"from": ["Exception Requested"], "to": "Exception Approved", "by": "manager"},
-    "Reject Exception": {"from": ["Exception Requested"], "to": "In Progress", "by": "manager"},
-}
+        frappe.get_doc(
+            {
+                "doctype": self.doctype,
+                "compliance": self.compliance,
+                "responsible_person": self.responsible_person,
+                "reviewer": self.reviewer,
+                "department_head": self.department_head,
+                "backup_owner": self.backup_owner,
+                "due_date": next_due,
+                "previous_record": self.name,
+                "status": "Upcoming",
+            }
+        ).insert(ignore_permissions=True)
 
 
 def _clean(value):
@@ -323,8 +381,6 @@ def _clean(value):
 
 @frappe.whitelist()
 def run_action(name, action, reason=None, blocker=None, next_action=None, revised_date=None, exception_attachment=None):
-    from frappe.utils import escape_html
-
     rule = ACTIONS.get(action)
     if not rule:
         frappe.throw(_("Unknown action: {0}").format(action))
@@ -394,8 +450,6 @@ def run_action(name, action, reason=None, blocker=None, next_action=None, revise
 
 @frappe.whitelist()
 def reassign(name, new_responsible, reason, new_backup=None):
-    from frappe.utils import escape_html
-
     doc = frappe.get_doc(REQUEST_DOCTYPE, name)
 
     if doc.status in (COMPLETED, "Superseded / Inactive"):
@@ -421,7 +475,12 @@ def reassign(name, new_responsible, reason, new_backup=None):
         ),
     )
     _notify_reassignment(
-        doc.name, old_owner, doc.responsible_person, doc.backup_owner, _clean(reason), frappe.session.user,
+        doc.name,
+        old_owner,
+        doc.responsible_person,
+        doc.backup_owner,
+        _clean(reason),
+        frappe.session.user,
     )
     return doc.responsible_person
 
@@ -429,9 +488,7 @@ def reassign(name, new_responsible, reason, new_backup=None):
 @frappe.whitelist()
 def get_default_due_date(compliance=None, compliance_rule=None):
     compliance = compliance or compliance_rule
-    """Due Date = Rule Start Date + Recurrence for the first Request,
-    otherwise the latest Request's Due Date + Recurrence."""
-    rule = frappe.db.get_value(RULE_DOCTYPE, compliance, ["start_date", "recurrence"], as_dict=True)
+    rule = frappe.db.get_value(COMPLIANCE_DOCTYPE, compliance, ["start_date", "recurrence"], as_dict=True)
     if not rule or not rule.start_date:
         return None
     months = RECURRENCE_MONTHS.get(rule.recurrence)
@@ -441,25 +498,15 @@ def get_default_due_date(compliance=None, compliance_rule=None):
     latest = frappe.get_all(
         REQUEST_DOCTYPE,
         filters={"compliance": compliance, "status": ["!=", "Superseded / Inactive"]},
-        pluck="due_date", order_by="due_date desc", limit=1,
+        pluck="due_date",
+        order_by="due_date desc",
+        limit=1,
     )
     return add_months(getdate(latest[0] if latest else rule.start_date), months)
 
 
-# ======================= Overdue auto-set scheduler (BRD FR-09, Sec-9, Sec-10.4) =======================
-
-OPEN_STATUSES = [
-    "Draft", "Upcoming", "Action Required", "In Progress",
-    "Application Submitted", "Awaiting Authority / Third Party",
-    "Blocked / At Risk", "Completion Submitted",
-]
-
-
 def check_and_set_overdue():
-    """
-    Daily job: flip status to 'Overdue' for any open record whose due_date has passed
-    the grace period set in the Settings tab of its Compliance. Original due date is preserved. (BRD FR-09, Sec-9)
-    """
+    """Daily job: flip status to 'Overdue' for any open record whose due_date has passed the grace period."""
     today = getdate(nowdate())
     candidates = frappe.get_all(
         REQUEST_DOCTYPE,
@@ -483,48 +530,34 @@ def check_and_set_overdue():
     return len(done)
 
 
-# ======================= Alerts, acknowledgement and escalation (BRD FR-08, FR-09, Sec-11) =======================
-
-ALERT_LOG = "Alert Log"
-CEO_ROLE = "Compliance Executive"
-TIERS = ("Critical", "High", "Medium", "Low")
-URGENT_DAYS = 7
-REQUEST_FIELDS = [
-    "name", "compliance", "risk_tier", "status", "due_date", "responsible_person", "backup_owner",
-    "reviewer", "department_head", "unit_head", "central_compliance_owner",
-]
-
-
 def _compliance_title(rec):
-    return frappe.db.get_value("Compliance", rec.get("compliance"), "compliance") or rec.name
-
-
-CHAIRMAN_OFFICE_ROLE = "Compliance Monitor"
+    return frappe.db.get_value(COMPLIANCE_DOCTYPE, rec.get("compliance"), "compliance") or rec.name
 
 
 def _alert_config(compliance):
-    """Alert settings of one Compliance (its Settings tab Escalation Ladder)."""
-    if not compliance or not frappe.db.exists("Compliance", compliance):
+    if not compliance or not frappe.db.exists(COMPLIANCE_DOCTYPE, compliance):
         return None
-    c = frappe.get_cached_doc("Compliance", compliance)
+    c = frappe.get_cached_doc(COMPLIANCE_DOCTYPE, compliance)
     ladder = []
-    for r in (c.get("alert_days") or []):
+    for r in c.get("alert_days") or []:
         offset = (r.offset_type or "Before Due Date").strip()
         days = int(r.days or 0)
         if offset == "On Due Date":
             days = 0
-        ladder.append({
-            "offset_type": offset,
-            "days": days,
-            "responsible": bool(r.get("notify_responsible")),
-            "dept_head": bool(r.get("notify_dept_head")),
-            "unit_head": bool(r.get("notify_unit_head")),
-            "reviewer": bool(r.get("notify_reviewer")),
-            "central_owner": bool(r.get("notify_central_owner")),
-            "ceo": bool(r.get("notify_ceo")),
-            "chairmans_office": bool(r.get("notify_chairmans_office")),
-            "urgent": bool(r.get("is_urgent")),
-        })
+        ladder.append(
+            {
+                "offset_type": offset,
+                "days": days,
+                "responsible": bool(r.get("notify_responsible")),
+                "dept_head": bool(r.get("notify_dept_head")),
+                "unit_head": bool(r.get("notify_unit_head")),
+                "reviewer": bool(r.get("notify_reviewer")),
+                "central_owner": bool(r.get("notify_central_owner")),
+                "ceo": bool(r.get("notify_ceo")),
+                "chairmans_office": bool(r.get("notify_chairmans_office")),
+                "urgent": bool(r.get("is_urgent")),
+            }
+        )
     return {
         "ladder": ladder,
         "grace": int(c.get("overdue_grace_days") or 0),
@@ -537,7 +570,6 @@ def _users_with_role(role):
 
 
 def _clean_users(users):
-    """Remove blanks, duplicates, disabled users and system users."""
     seen, result = set(), []
     for u in users:
         if not u or u in seen or u in ("Administrator", "Guest"):
@@ -549,7 +581,6 @@ def _clean_users(users):
 
 
 def _ladder_step_recipients(rec, step):
-    """Resolve recipients for a specific ladder step."""
     users = []
     if step.get("responsible"):
         users.append(rec.get("responsible_person"))
@@ -572,31 +603,34 @@ def _ladder_step_recipients(rec, step):
     return _clean_users(users)
 
 
-def _open_requests(extra):
-    filters = {"status": ["in", OPEN_STATUSES], "is_active": 1}
-    filters.update(extra)
-    return frappe.get_all(REQUEST_DOCTYPE, filters=filters, fields=REQUEST_FIELDS)
-
-
 def _already_logged(request, user, alert_type, days_before=0):
-    return frappe.db.exists(ALERT_LOG, {
-        "compliance_request": request, "recipient": user,
-        "alert_type": alert_type, "days_before": days_before,
-    })
+    return frappe.db.exists(
+        ALERT_LOG,
+        {
+            "compliance_request": request,
+            "recipient": user,
+            "alert_type": alert_type,
+            "days_before": days_before,
+        },
+    )
 
 
 def _alert_content(rec, alert_type, days_before, urgent, note=None):
     title = _compliance_title(rec)
     prefix = _("URGENT: ") if urgent else ""
     if alert_type == "Due Soon":
-        subject = _("{0}Compliance Alert: {1} due in {2} day(s) [{3}]").format(prefix, title, days_before, rec.risk_tier)
+        subject = _("{0}Compliance Alert: {1} due in {2} day(s) [{3}]").format(
+            prefix, title, days_before, rec.risk_tier
+        )
         intro = _("This compliance is due in {0} day(s).").format(days_before)
     elif alert_type == "Due Date":
         subject = _("{0}Compliance due today: {1} [{2}]").format(prefix, title, rec.risk_tier)
         intro = _("This compliance is due today and is not yet complete.")
     elif alert_type == "Overdue":
         if days_before > 0:
-            subject = _("{0}Compliance OVERDUE ({1} days): {2} [{3}]").format(prefix, days_before, title, rec.risk_tier)
+            subject = _("{0}Compliance OVERDUE ({1} days): {2} [{3}]").format(
+                prefix, days_before, title, rec.risk_tier
+            )
             intro = _("This compliance is overdue by {0} day(s). Please follow up immediately.").format(days_before)
         else:
             subject = _("{0}Compliance OVERDUE: {1} [{2}]").format(prefix, title, rec.risk_tier)
@@ -625,17 +659,18 @@ def _alert_content(rec, alert_type, days_before, urgent, note=None):
 
 
 def _send_alert(rec, user, alert_type, days_before=0, urgent=False, note=None, escalated_from=None):
-    """Email one person and write the Alert Log row (who, when, Sent / Failed)."""
-    log = frappe.get_doc({
-        "doctype": ALERT_LOG,
-        "compliance_request": rec.name,
-        "recipient": user,
-        "alert_type": alert_type,
-        "days_before": days_before,
-        "sent_on": now_datetime(),
-        "delivery_status": "Failed",
-        "escalated_from": escalated_from,
-    })
+    log = frappe.get_doc(
+        {
+            "doctype": ALERT_LOG,
+            "compliance_request": rec.name,
+            "recipient": user,
+            "alert_type": alert_type,
+            "days_before": days_before,
+            "sent_on": now_datetime(),
+            "delivery_status": "Failed",
+            "escalated_from": escalated_from,
+        }
+    )
     email = frappe.db.get_value("User", user, "email")
     if not email:
         log.failure_reason = _("The user has no email address.")
@@ -643,8 +678,12 @@ def _send_alert(rec, user, alert_type, days_before=0, urgent=False, note=None, e
         subject, message = _alert_content(rec, alert_type, days_before, urgent, note)
         try:
             frappe.sendmail(
-                recipients=[email], subject=subject, message=message,
-                reference_doctype=REQUEST_DOCTYPE, reference_name=rec.name, now=True,
+                recipients=[email],
+                subject=subject,
+                message=message,
+                reference_doctype=REQUEST_DOCTYPE,
+                reference_name=rec.name,
+                now=True,
             )
             log.delivery_status = "Sent"
         except Exception as e:
@@ -652,18 +691,19 @@ def _send_alert(rec, user, alert_type, days_before=0, urgent=False, note=None, e
             frappe.logger("compliance_alerts").error(f"Alert FAILED: {rec.name} | {alert_type} | {user} | {e}")
     log.insert(ignore_permissions=True)
     if alert_type == "Escalation":
-        from sahayog_group.sahayog_group.audit import log_event
-
-        log_event("Escalated", REQUEST_DOCTYPE, rec.name, request=rec.name, new=user, details=note, old=escalated_from)
+        log_event(
+            "Escalated",
+            REQUEST_DOCTYPE,
+            rec.name,
+            request=rec.name,
+            new=user,
+            details=note,
+            old=escalated_from,
+        )
     return log
 
 
 def send_compliance_alerts():
-    """
-    Daily job: evaluate Escalation Ladder steps from the Settings tab of each Compliance.
-    Handles 'Before Due Date', 'On Due Date', and 'After Due Date' triggers.
-    Each recipient gets an alert at most once per trigger step.
-    """
     today = getdate(nowdate())
     count = 0
 
@@ -681,7 +721,7 @@ def send_compliance_alerts():
             continue
 
         due_date = getdate(rec.due_date)
-        diff_days = (due_date - today).days  # > 0 means before, == 0 means on due date, < 0 means after due date
+        diff_days = (due_date - today).days
 
         for step in cfg["ladder"]:
             offset_type = step.get("offset_type")
@@ -718,7 +758,6 @@ def send_compliance_alerts():
 
 
 def _escalate_overdue(name):
-    """Called when status flips to Overdue: notify recipients configured in overdue ladder steps or central owner."""
     try:
         rec = frappe.db.get_value(REQUEST_DOCTYPE, name, REQUEST_FIELDS, as_dict=True)
         if not rec:
@@ -733,8 +772,9 @@ def _escalate_overdue(name):
                             _send_alert(rec, user, "Overdue", step.get("days", 0), urgent=True)
                             notified = True
         if not notified:
-            # Fallback if no After Due Date step configured yet
-            users = _clean_users([rec.responsible_person, rec.department_head, rec.unit_head, rec.central_compliance_owner])
+            users = _clean_users(
+                [rec.responsible_person, rec.department_head, rec.unit_head, rec.central_compliance_owner]
+            )
             for user in users:
                 if not _already_logged(rec.name, user, "Overdue", 0):
                     _send_alert(rec, user, "Overdue", 0, urgent=True)
@@ -743,7 +783,6 @@ def _escalate_overdue(name):
 
 
 def _manager_for(rec, recipient):
-    """Owner's manager: Department Head, then Unit Head, then Central Compliance Owner (the next one above the recipient)."""
     chain = ["department_head", "unit_head", "central_compliance_owner"]
     start = 0
     for i, field in enumerate(chain):
@@ -757,7 +796,6 @@ def _manager_for(rec, recipient):
 
 
 def escalate_unacknowledged_alerts():
-    """Daily job: an alert not acknowledged within the window of its Compliance goes to the owner's manager (BRD section 11)."""
     now = now_datetime()
     pending = frappe.get_all(
         ALERT_LOG,
@@ -787,7 +825,6 @@ def escalate_unacknowledged_alerts():
 
 
 def _notify_reassignment(name, old_owner, new_owner, new_backup, reason, by):
-    """Tell the new owner, the new backup and the previous owner (mail + Alert Log row of type Reassignment)."""
     try:
         rec = frappe.db.get_value(REQUEST_DOCTYPE, name, REQUEST_FIELDS, as_dict=True)
         if not rec:
@@ -804,12 +841,14 @@ def _notify_reassignment(name, old_owner, new_owner, new_backup, reason, by):
 @frappe.whitelist()
 def get_pending_alert_count(name):
     frappe.has_permission(REQUEST_DOCTYPE, "read", name, throw=True)
-    return frappe.db.count(ALERT_LOG, {"compliance_request": name, "recipient": frappe.session.user, "acknowledged": 0})
+    return frappe.db.count(
+        ALERT_LOG,
+        {"compliance_request": name, "recipient": frappe.session.user, "acknowledged": 0},
+    )
 
 
 @frappe.whitelist()
 def acknowledge_alerts(name):
-    """The logged-in user confirms they have seen the alerts sent to them for this Request."""
     frappe.has_permission(REQUEST_DOCTYPE, "read", name, throw=True)
     rows = frappe.get_all(
         ALERT_LOG,
