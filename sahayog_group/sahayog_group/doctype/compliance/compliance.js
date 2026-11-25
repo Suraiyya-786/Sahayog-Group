@@ -17,13 +17,6 @@ frappe.ui.form.on("Compliance", {
 		set_category_indicator(frm);
 		load_requests_table(frm);
 		calculate_period_duration_months(frm);
-
-		const field = frm.fields_dict.landlords;
-		const grid = field && field.grid;
-		if (grid) {
-			grid.update_docfield_property("landlord_pan", "length", 10);
-			grid.update_docfield_property("sahayog_account_no", "length", 15);
-		}
 	},
 
 	category(frm) {
@@ -51,29 +44,12 @@ frappe.ui.form.on("Compliance", {
 		load_requests_table(frm);
 	},
 
-	monthly_rent(frm) {
-		calculate_rent_increments_client(frm);
-	},
-
-	increment_type(frm) {
-		calculate_rent_increments_client(frm);
-	},
-
-	increment_percentage(frm) {
-		calculate_rent_increments_client(frm);
-	},
-
-	increment_amount(frm) {
-		calculate_rent_increments_client(frm);
-	},
-
-	increment_frequency(frm) {
-		calculate_rent_increments_client(frm);
-	},
-
-	custom_increment_months(frm) {
-		calculate_rent_increments_client(frm);
-	},
+	monthly_rent: calculate_rent_increments_client,
+	increment_type: calculate_rent_increments_client,
+	increment_percentage: calculate_rent_increments_client,
+	increment_amount: calculate_rent_increments_client,
+	increment_frequency: calculate_rent_increments_client,
+	custom_increment_months: calculate_rent_increments_client,
 
 	start_date(frm) {
 		calculate_period_duration_months(frm);
