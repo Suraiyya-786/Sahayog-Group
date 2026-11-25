@@ -1,7 +1,12 @@
+import json
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, add_months, getdate, nowdate
+from frappe.query_builder import DocType
+from frappe.query_builder.functions import Coalesce
+from frappe.utils import add_days, add_months, escape_html, getdate, nowdate
+from sahayog_group.sahayog_group.rent_increment_helper import generate_rent_increments
+from sahayog_group.sahayog_group.rent_landlord_validation import validate_landlords
 
 
 class Compliance(Document):
@@ -15,16 +20,12 @@ class Compliance(Document):
         self.validate_assignments()
         self.validate_duplicate()
         self.validate_maker_checker()
-        self.validate_rent_details()
         self.calculate_period_duration()
-        from sahayog_group.sahayog_group.rent_landlord_validation import validate_landlords
         validate_landlords(self)
-        from sahayog_group.sahayog_group.rent_increment_helper import generate_rent_increments
         generate_rent_increments(self)
 
     def calculate_period_duration(self):
         if self.start_date and self.end_date:
-            from frappe.utils import getdate
             s = getdate(self.start_date)
             e = getdate(self.end_date)
             if e >= s:
@@ -35,7 +36,6 @@ class Compliance(Document):
                 self.period_duration_months = 0
         else:
             self.period_duration_months = 0
-
 
     def fill_department_head(self):
         """Department Head comes from the Compliance Department and is kept in Assignments."""
@@ -94,42 +94,6 @@ class Compliance(Document):
                 _("For Risk Tier Critical the Reviewer must be a different person from the Responsible Person."),
                 title=_("Maker-Checker"),
             )
-
-
-
-    def validate_rent_details(self):
-        if not self.is_rent and self.category != "Rent & Lease":
-            return
-        
-        landlords = self.get("landlords") or []
-        if landlords:
-            import re
-            pan_pattern = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]{1}$")
-            total_ratio = 0.0
-
-            for idx, l in enumerate(landlords, 1):
-                ratio = float(l.share_ratio or 0)
-                if ratio < 0:
-                    frappe.throw(
-                        _("Row #{0}: Share Ratio cannot be negative.").format(idx),
-                        title=_("Invalid Share Ratio")
-                    )
-                total_ratio += ratio
-
-                if l.landlord_pan:
-                    pan_upper = l.landlord_pan.strip().upper()
-                    l.landlord_pan = pan_upper
-                    if not pan_pattern.match(pan_upper):
-                        frappe.throw(
-                            _("Row #{0}: Invalid Landlord PAN '{1}'. PAN format must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F).").format(idx, pan_upper),
-                            title=_("Invalid Landlord PAN")
-                        )
-
-            if round(total_ratio, 2) != 100.0:
-                frappe.throw(
-                    _("Total Landlord Share Ratio must be exactly 100%. Current total: {0}%").format(round(total_ratio, 2)),
-                    title=_("Invalid Share Ratio")
-                )
 
 
 def _calc_due_date(start_d, recurrence):
@@ -323,10 +287,10 @@ def get_requests_html(compliance_name=None):
         "</div>"
     )
 
+
 @frappe.whitelist()
 def get_pending_requests_summary(compliance_names=None):
     """Return pending request counts and details for given compliance masters."""
-    import json
     if isinstance(compliance_names, str):
         try:
             compliance_names = json.loads(compliance_names)
@@ -382,8 +346,6 @@ def get_user_open_compliance_count(user):
 @frappe.whitelist()
 def bulk_reassign_user_obligations(from_user, to_user, reason=None):
     """Bulk transfer all Compliance master assignments and open Requests from an exiting/inactive user to a new active user."""
-    from frappe.utils import escape_html
-
     if not from_user or not to_user:
         frappe.throw(_("Both From User and To User are required."))
     if from_user == to_user:
@@ -455,34 +417,32 @@ def bulk_reassign_user_obligations(from_user, to_user, reason=None):
         "reassigned_requests": len(requests_resp),
     }
 
+
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def cost_center_query(doctype, txt, searchfield, start, page_len, filters):
-	from frappe.query_builder import DocType
-	from frappe.query_builder.functions import Coalesce
+    CostCenter = DocType("Cost Center")
+    query = (
+        frappe.qb.from_(CostCenter)
+        .select(
+            CostCenter.name,
+            Coalesce(CostCenter.cost_center_name, "").as_("cost_center_name"),
+        )
+        .where(CostCenter.is_group == 0)
+    )
 
-	CostCenter = DocType("Cost Center")
-	query = (
-		frappe.qb.from_(CostCenter)
-		.select(
-			CostCenter.name,
-			Coalesce(CostCenter.cost_center_name, "").as_("cost_center_name"),
-		)
-		.where(CostCenter.is_group == 0)
-	)
+    if txt:
+        query = query.where(
+            CostCenter.cost_center_name.like(f"%{txt}%")
+            | CostCenter.cost_center_number.like(f"%{txt}%")
+            | CostCenter.name.like(f"%{txt}%")
+        )
 
-	if txt:
-		query = query.where(
-			CostCenter.cost_center_name.like(f"%{txt}%")
-			| CostCenter.cost_center_number.like(f"%{txt}%")
-			| CostCenter.name.like(f"%{txt}%")
-		)
+    query = (
+        query.orderby(CostCenter.cost_center_number)
+        .orderby(CostCenter.cost_center_name)
+        .offset(start)
+        .limit(page_len)
+    )
 
-	query = (
-		query.orderby(CostCenter.cost_center_number)
-		.orderby(CostCenter.cost_center_name)
-		.offset(start)
-		.limit(page_len)
-	)
-
-	return query.run(as_list=True)
+    return query.run(as_list=True)
