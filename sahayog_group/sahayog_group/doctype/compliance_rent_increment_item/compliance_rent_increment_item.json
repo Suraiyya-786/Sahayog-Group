@@ -1,0 +1,57 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-11-25 12:20:00",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "effective_from",
+  "effective_to",
+  "increment_type",
+  "increment_value",
+  "revised_monthly_rent"
+ ],
+ "fields": [
+  {
+   "fieldname": "effective_from",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Effective From",
+   "reqd": 1
+  },
+  {
+   "fieldname": "effective_to",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Effective To"
+  },
+  {
+   "fieldname": "increment_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Increment Type",
+   "options": "Percentage\nAmount",
+   "read_only": 1
+  },
+  {
+   "fieldname": "increment_value",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "label": "Increment Value",
+   "read_only": 1
+  },
+  {
+   "fieldname": "revised_monthly_rent",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Revised Monthly Rent",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "module": "Sahayog Group",
+ "name": "Compliance Rent Increment Item",
+ "owner": "Administrator",
+ "permissions": []
+}

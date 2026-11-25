@@ -8,6 +8,7 @@
  "engine": "InnoDB",
  "field_order": [
   "details_tab",
+  "is_rent",
   "compliance_details_section",
   "compliance_name",
   "category",
@@ -21,7 +22,6 @@
   "is_active",
   "is_project_based",
   "project",
-  "is_rent",
   "description_section",
   "description",
   "cb_desc_1",
@@ -29,12 +29,15 @@
   "rent_details_tab",
   "branch_property_section",
   "zone",
+  "state",
   "branch",
   "cb_rent_prop_1",
-  "type_of_agreement",
   "working_status",
   "area_sq_ft",
+  "section_break_zwta",
   "property_address",
+  "section_break_cpqm",
+  "agreement_details",
   "tenure_notice_section",
   "lock_in_period_months",
   "lock_in_end_date",
@@ -44,11 +47,17 @@
   "financial_escalation_section",
   "monthly_rent",
   "security_deposit",
+  "period_duration_months",
   "cb_rent_fin_1",
+  "increment_type",
   "increment_percentage",
+  "increment_amount",
   "increment_frequency",
-  "next_increment_date",
+  "custom_increment_months",
+  "section_break_nuyp",
+  "rent_increments",
   "landlords_section",
+  "no_of_owners",
   "landlords",
   "schedule_tab",
   "schedule_section",
@@ -83,14 +92,12 @@
   {
    "fieldname": "details_tab",
    "fieldtype": "Tab Break",
-   "label": "Details",
-   "idx": 1
+   "label": "Details"
   },
   {
    "fieldname": "compliance_details_section",
    "fieldtype": "Section Break",
-   "label": "Primary Details",
-   "idx": 2
+   "label": "Primary Details"
   },
   {
    "columns": 3,
@@ -98,8 +105,7 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Compliance Name / Title",
-   "reqd": 1,
-   "idx": 3
+   "reqd": 1
   },
   {
    "columns": 2,
@@ -108,21 +114,18 @@
    "in_list_view": 1,
    "label": "Category",
    "options": "Compliance Category",
-   "reqd": 1,
-   "idx": 4
+   "reqd": 1
   },
   {
    "fieldname": "obligation_type",
    "fieldtype": "Select",
    "label": "Obligation Type",
    "options": "\nLicence\nFiling\nAgreement\nRenewal\nInspection\nApproval\nOther",
-   "reqd": 1,
-   "idx": 5
+   "reqd": 1
   },
   {
    "fieldname": "cb_details_1",
-   "fieldtype": "Column Break",
-   "idx": 6
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "compliance_company",
@@ -130,8 +133,7 @@
    "in_list_view": 1,
    "label": "Company",
    "options": "Compliance Company",
-   "reqd": 1,
-   "idx": 7
+   "reqd": 1
   },
   {
    "columns": 2,
@@ -140,14 +142,12 @@
    "in_list_view": 1,
    "label": "Department",
    "options": "Compliance Department",
-   "reqd": 1,
-   "idx": 8
+   "reqd": 1
   },
   {
    "fieldname": "issuing_authority",
    "fieldtype": "Data",
-   "label": "Issuing Authority",
-   "idx": 9
+   "label": "Issuing Authority"
   },
   {
    "fieldname": "department_head",
@@ -155,27 +155,23 @@
    "hidden": 1,
    "label": "Department Head",
    "options": "User",
-   "read_only": 1,
-   "idx": 10
+   "read_only": 1
   },
   {
    "fieldname": "cb_details_2",
-   "fieldtype": "Column Break",
-   "idx": 11
+   "fieldtype": "Column Break"
   },
   {
    "default": "1",
    "fieldname": "is_active",
    "fieldtype": "Check",
-   "label": "Is Active",
-   "idx": 12
+   "label": "Is Active"
   },
   {
    "default": "0",
    "fieldname": "is_project_based",
    "fieldtype": "Check",
-   "label": "Is Project Based",
-   "idx": 13
+   "label": "Is Project Based"
   },
   {
    "depends_on": "eval:doc.is_project_based == 1",
@@ -183,60 +179,57 @@
    "fieldtype": "Link",
    "label": "Project",
    "mandatory_depends_on": "eval:doc.is_project_based == 1",
-   "options": "Compliance Project",
-   "idx": 14
+   "options": "Compliance Project"
   },
   {
    "default": "0",
    "description": "Check if this compliance is for a branch property rent or lease agreement.",
    "fieldname": "is_rent",
    "fieldtype": "Check",
-   "label": "Is Rent & Lease",
-   "idx": 15
+   "label": "Is Rent & Lease"
   },
   {
    "fieldname": "description_section",
    "fieldtype": "Section Break",
-   "label": "Scope & Legal Reference",
-   "idx": 16
+   "label": "Scope & Legal Reference"
   },
   {
    "fieldname": "description",
    "fieldtype": "Small Text",
-   "label": "Description",
-   "idx": 17
+   "label": "Description"
   },
   {
    "fieldname": "cb_desc_1",
-   "fieldtype": "Column Break",
-   "idx": 18
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "legal_basis",
    "fieldtype": "Small Text",
-   "label": "Legal / Contractual Basis",
-   "idx": 19
+   "label": "Legal / Contractual Basis"
   },
   {
    "depends_on": "eval:doc.is_rent==1",
    "fieldname": "rent_details_tab",
    "fieldtype": "Tab Break",
-   "label": "Rent Details",
-   "idx": 20
+   "label": "Property Details"
   },
   {
    "fieldname": "branch_property_section",
    "fieldtype": "Section Break",
-   "label": "Branch & Property Identification",
-   "idx": 21
+   "label": "Branch & Property Identification"
   },
   {
    "description": "Administrative operating zone of the branch property.",
    "fieldname": "zone",
    "fieldtype": "Select",
    "label": "Zone",
-   "options": "\nZONE-1\nZONE-2\nZONE-3\nZONE-4\nZONE-5\nZONE-6\nZONE-7",
-   "idx": 22
+   "options": "\nZONE-1\nZONE-2\nZONE-3\nZONE-4\nZONE-5\nZONE-6\nZONE-7"
+  },
+  {
+   "description": "State where the branch property is located.",
+   "fieldname": "state",
+   "fieldtype": "Data",
+   "label": "State"
   },
   {
    "description": "Select the branch Cost Center for rent accounting.",
@@ -246,22 +239,19 @@
    "in_standard_filter": 1,
    "label": "Branch (Cost Center)",
    "mandatory_depends_on": "eval:doc.is_rent==1",
-   "options": "Cost Center",
-   "idx": 23
+   "options": "Cost Center"
   },
   {
    "fieldname": "cb_rent_prop_1",
-   "fieldtype": "Column Break",
-   "idx": 24
+   "fieldtype": "Column Break"
   },
   {
-   "default": "Commercial",
-   "description": "Classification of lease (e.g. Registered Lease Deed, Notarised Agreement, Leave & License).",
-   "fieldname": "type_of_agreement",
-   "fieldtype": "Select",
-   "label": "Type of Agreement",
-   "options": "Commercial\nResidential\nOther",
-   "idx": 25
+   "depends_on": "eval:doc.is_rent==1",
+   "description": "Manage agreement types with legal and service attachments.",
+   "fieldname": "agreement_details",
+   "fieldtype": "Table",
+   "label": "Agreement Details",
+   "options": "Compliance Agreement Item"
   },
   {
    "default": "Operational",
@@ -269,94 +259,102 @@
    "fieldname": "working_status",
    "fieldtype": "Select",
    "label": "Working Status",
-   "options": "Operational\nUnder Fit-out\nVacating",
-   "idx": 26
+   "options": "Operational\nUnder Fit-out\nVacating"
   },
   {
    "description": "Total carpet or super built-up area of the leased property in square feet.",
    "fieldname": "area_sq_ft",
    "fieldtype": "Float",
-   "label": "Area (Sq Ft)",
-   "idx": 27
+   "label": "Area (Sq Ft)"
   },
   {
    "description": "Complete physical address of the leased branch premises.",
    "fieldname": "property_address",
    "fieldtype": "Small Text",
-   "label": "Property Address",
-   "idx": 28
+   "label": "Property Address"
   },
   {
    "fieldname": "tenure_notice_section",
    "fieldtype": "Section Break",
-   "label": "Tenure & Notice Terms",
-   "idx": 29
+   "label": "Tenure & Notice Terms"
   },
   {
    "description": "Contractual lock-in duration in months during which neither party can terminate without penalty.",
    "fieldname": "lock_in_period_months",
    "fieldtype": "Int",
-   "label": "Lock-in Period (Months)",
-   "idx": 30
+   "label": "Lock-in Period (Months)"
   },
   {
    "description": "Date when the lock-in commitment expires as per the rent agreement.",
    "fieldname": "lock_in_end_date",
    "fieldtype": "Date",
-   "label": "Lock-in End Date",
-   "idx": 31
+   "label": "Lock-in End Date"
   },
   {
    "fieldname": "cb_rent_tenure_1",
-   "fieldtype": "Column Break",
-   "idx": 32
+   "fieldtype": "Column Break"
   },
   {
    "description": "Prior notice period in months required to vacate the premises.",
    "fieldname": "vacation_notice_months",
    "fieldtype": "Int",
-   "label": "Vacation Notice (Months)",
-   "idx": 33
+   "label": "Vacation Notice (Months)"
   },
   {
    "description": "Advance notice period in months required prior to lease expiry for renegotiation or renewal.",
    "fieldname": "renewal_notice_months",
    "fieldtype": "Int",
-   "label": "Renewal Notice (Months)",
-   "idx": 34
+   "label": "Renewal Notice (Months)"
   },
   {
    "fieldname": "financial_escalation_section",
    "fieldtype": "Section Break",
-   "label": "Financial & Escalation Terms",
-   "idx": 35
+   "label": "Financial & Escalation Terms"
   },
   {
    "description": "Total monthly base rent payable for the property as stipulated in the agreement.",
    "fieldname": "monthly_rent",
    "fieldtype": "Currency",
    "label": "Monthly Rent as per Agreement",
-   "mandatory_depends_on": "eval:doc.is_rent==1",
-   "idx": 36
+   "mandatory_depends_on": "eval:doc.is_rent==1"
   },
   {
    "description": "Total refundable interest-free security deposit paid to the landlords.",
    "fieldname": "security_deposit",
    "fieldtype": "Currency",
-   "label": "Security Deposit",
-   "idx": 37
+   "label": "Security Deposit"
+  },
+  {
+   "description": "Calculated duration in months between Start Date and Validity End / Expiry Date.",
+   "fieldname": "period_duration_months",
+   "fieldtype": "Int",
+   "label": "Period/Duration (Months)",
+   "read_only": 1
   },
   {
    "fieldname": "cb_rent_fin_1",
-   "fieldtype": "Column Break",
-   "idx": 38
+   "fieldtype": "Column Break"
   },
   {
+   "default": "Percentage",
+   "fieldname": "increment_type",
+   "fieldtype": "Select",
+   "label": "Increment Type",
+   "options": "Percentage\nAmount"
+  },
+  {
+   "depends_on": "eval:doc.increment_type=='Percentage'",
    "description": "Contractual rent escalation rate in percentage (e.g. 5%, 10%, 15%).",
    "fieldname": "increment_percentage",
    "fieldtype": "Percent",
-   "label": "Increment Percentage (%)",
-   "idx": 39
+   "label": "Increment Percentage (%)"
+  },
+  {
+   "depends_on": "eval:doc.increment_type=='Amount'",
+   "description": "Fixed amount to be added to monthly rent at each escalation.",
+   "fieldname": "increment_amount",
+   "fieldtype": "Currency",
+   "label": "Increment Amount"
   },
   {
    "default": "Annual",
@@ -364,70 +362,70 @@
    "fieldname": "increment_frequency",
    "fieldtype": "Select",
    "label": "Increment Frequency",
-   "options": "Annual\nEvery 2 Years\nEvery 3 Years\nEvery 5 Years",
-   "idx": 40
+   "options": "Annual\nEvery 2 Years\nEvery 3 Years\nEvery 5 Years\nCustom"
   },
   {
-   "description": "Upcoming effective date when the next contractual rent increment becomes applicable.",
-   "fieldname": "next_increment_date",
-   "fieldtype": "Date",
-   "label": "Next Increment Date",
-   "idx": 41
+   "depends_on": "eval:doc.increment_frequency=='Custom'",
+   "description": "Interval in months after which rent escalation occurs.",
+   "fieldname": "custom_increment_months",
+   "fieldtype": "Int",
+   "label": "Custom Increment (Months)",
+   "mandatory_depends_on": "eval:doc.increment_frequency=='Custom'"
+  },
+  {
+   "depends_on": "eval:doc.is_rent==1",
+   "description": "Pre-generated rent increment records based on agreement terms.",
+   "fieldname": "rent_increments",
+   "fieldtype": "Table",
+   "label": "Rent Increment Schedule",
+   "options": "Compliance Rent Increment Item"
   },
   {
    "fieldname": "landlords_section",
    "fieldtype": "Section Break",
-   "label": "Landlords & Payment Allocation",
-   "idx": 42
+   "label": "Landlords & Payment Allocation"
   },
   {
+   "default": "1",
+   "depends_on": "eval:doc.is_rent==1",
+   "description": "Specify total number of co-owners / landlords.",
    "fieldname": "no_of_owners",
    "fieldtype": "Int",
-   "label": "No. of Owners",
-   "description": "Specify total number of co-owners / landlords.",
-   "depends_on": "eval:doc.is_rent==1",
-   "default": "1",
-   "idx": 43
+   "label": "No. of Owners"
   },
   {
    "description": "List of co-owners / landlords, their payment mode, bank accounts, tax treatment, and rent allocation ratio (must total 100%).",
    "fieldname": "landlords",
    "fieldtype": "Table",
    "label": "Landlords",
-   "options": "Compliance Landlord Item",
-   "idx": 44
+   "options": "Compliance Landlord Item"
   },
   {
    "fieldname": "schedule_tab",
    "fieldtype": "Tab Break",
-   "label": "Schedule",
-   "idx": 45
+   "label": "Schedule"
   },
   {
    "fieldname": "schedule_section",
    "fieldtype": "Section Break",
-   "label": "Timeline & Recurrence",
-   "idx": 46
+   "label": "Timeline & Recurrence"
   },
   {
    "description": "Effective starting date of the compliance obligation or initial licence cycle.",
    "fieldname": "start_date",
    "fieldtype": "Date",
    "label": "Start / Effective Date",
-   "reqd": 1,
-   "idx": 47
+   "reqd": 1
   },
   {
    "description": "Expiration date for time-bound obligations (licences, leases, or agreements). Leave blank for perpetual.",
    "fieldname": "end_date",
    "fieldtype": "Date",
-   "label": "Validity End / Expiry Date",
-   "idx": 48
+   "label": "Validity End / Expiry Date"
   },
   {
    "fieldname": "cb_schedule_1",
-   "fieldtype": "Column Break",
-   "idx": 49
+   "fieldtype": "Column Break"
   },
   {
    "default": "Annual",
@@ -436,22 +434,19 @@
    "fieldtype": "Select",
    "label": "Recurrence",
    "options": "One-Time\nMonthly\nQuarterly\nHalf-Yearly\nAnnual\nEvery 2 Years\nEvery 3 Years\nEvery 5 Years\nEvent-Based",
-   "reqd": 1,
-   "idx": 50
+   "reqd": 1
   },
   {
    "default": "30",
    "description": "Lead time in days before due date when the compliance request should auto-trigger.",
    "fieldname": "days_to_start_in_advance",
    "fieldtype": "Int",
-   "label": "Days to Start in Advance",
-   "idx": 51
+   "label": "Days to Start in Advance"
   },
   {
    "fieldname": "risk_section",
    "fieldtype": "Section Break",
-   "label": "Risk & Governance Control",
-   "idx": 52
+   "label": "Risk & Governance Control"
   },
   {
    "default": "Medium",
@@ -460,141 +455,133 @@
    "fieldtype": "Select",
    "label": "Risk Tier",
    "options": "Low\nMedium\nHigh\nCritical",
-   "reqd": 1,
-   "idx": 53
+   "reqd": 1
   },
   {
    "fieldname": "cb_risk_1",
-   "fieldtype": "Column Break",
-   "idx": 54
+   "fieldtype": "Column Break"
   },
   {
    "default": "0",
    "description": "Strict Maker-Checker control: The person executing cannot approve closure.",
    "fieldname": "is_critical",
    "fieldtype": "Check",
-   "label": "Is Critical (Enforce Maker-Checker)",
-   "idx": 55
+   "label": "Is Critical (Enforce Maker-Checker)"
   },
   {
    "fieldname": "assignment_tab",
    "fieldtype": "Tab Break",
-   "label": "Assignment",
-   "idx": 56
+   "label": "Assignment"
   },
   {
    "fieldname": "assignments_section",
    "fieldtype": "Section Break",
-   "label": "Roles & Responsibility Matrix",
-   "idx": 57
+   "label": "Roles & Responsibility Matrix"
   },
   {
    "fieldname": "assignments",
    "fieldtype": "Table",
    "label": "Assignments",
-   "options": "Compliance Assignment Item",
-   "idx": 58
+   "options": "Compliance Assignment Item"
   },
   {
    "fieldname": "alert_timing_section",
    "fieldtype": "Section Break",
-   "label": "Timing & Window Rules",
-   "idx": 59
+   "label": "Timing & Window Rules"
   },
   {
    "default": "0",
    "description": "Grace period (in days) allowed after the statutory due date before critical escalation triggers.",
    "fieldname": "overdue_grace_days",
    "fieldtype": "Int",
-   "label": "Overdue Grace Days",
-   "idx": 60
+   "label": "Overdue Grace Days"
   },
   {
    "fieldname": "cb_alert_timing_1",
-   "fieldtype": "Column Break",
-   "idx": 61
+   "fieldtype": "Column Break"
   },
   {
    "default": "3",
    "description": "Maximum allowed days for the assigned owner to acknowledge alert notifications.",
    "fieldname": "acknowledgement_window_days",
    "fieldtype": "Int",
-   "label": "Acknowledgement Window (Days)",
-   "idx": 62
+   "label": "Acknowledgement Window (Days)"
   },
   {
    "fieldname": "alert_ladder_section",
    "fieldtype": "Section Break",
-   "label": "Escalation Ladder & Alert Triggers",
-   "idx": 63
+   "label": "Escalation Ladder & Alert Triggers"
   },
   {
    "description": "Configured notification timeline and escalation hierarchy based on days relative to due date.",
    "fieldname": "alert_days",
    "fieldtype": "Table",
    "label": "Alert Schedule",
-   "options": "Alert Schedule",
-   "idx": 64
+   "options": "Alert Schedule"
   },
   {
    "fieldname": "evidence_tab",
    "fieldtype": "Tab Break",
-   "label": "Evidence Rules",
-   "idx": 65
+   "label": "Evidence Rules"
   },
   {
    "fieldname": "evidence_section",
    "fieldtype": "Section Break",
-   "label": "Mandatory & Optional Evidence",
-   "idx": 66
+   "label": "Mandatory & Optional Evidence"
   },
   {
    "fieldname": "evidence_rules",
    "fieldtype": "Table",
    "label": "Evidence Rules",
-   "options": "Evidence Rule",
-   "idx": 67
+   "options": "Evidence Rule"
   },
   {
    "fieldname": "request_tab",
    "fieldtype": "Tab Break",
-   "label": "Requests",
-   "idx": 68
+   "label": "Requests"
   },
   {
    "fieldname": "requests_section",
    "fieldtype": "Section Break",
-   "label": "Execution History & Requests",
-   "idx": 69
+   "label": "Execution History & Requests"
   },
   {
    "fieldname": "html_filg",
    "fieldtype": "HTML",
-   "label": "Linked Requests",
-   "idx": 70
+   "label": "Linked Requests"
   },
   {
    "depends_on": "eval:doc.is_project_based==1",
    "fieldname": "predecessor",
    "fieldtype": "Link",
    "label": "Predecessor Compliance",
-   "options": "Compliance",
-   "idx": 71
+   "options": "Compliance"
   },
   {
    "default": "0",
    "depends_on": "eval:doc.is_project_based==1",
    "fieldname": "is_critical_path",
    "fieldtype": "Check",
-   "label": "Is Critical Path (Go-Live Blocker)",
-   "idx": 72
+   "label": "Is Critical Path (Go-Live Blocker)"
+  },
+  {
+   "fieldname": "section_break_nuyp",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "section_break_zwta",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "section_break_cpqm",
+   "fieldtype": "Section Break"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-21 14:44:01.717526",
+ "modified": "2026-11-25 15:40:51.933583",
  "modified_by": "Administrator",
  "module": "Sahayog Group",
  "name": "Compliance",

@@ -16,8 +16,25 @@ class Compliance(Document):
         self.validate_duplicate()
         self.validate_maker_checker()
         self.validate_rent_details()
+        self.calculate_period_duration()
         from sahayog_group.sahayog_group.rent_landlord_validation import validate_landlords
         validate_landlords(self)
+        from sahayog_group.sahayog_group.rent_increment_helper import generate_rent_increments
+        generate_rent_increments(self)
+
+    def calculate_period_duration(self):
+        if self.start_date and self.end_date:
+            from frappe.utils import getdate
+            s = getdate(self.start_date)
+            e = getdate(self.end_date)
+            if e >= s:
+                days = (e - s).days + 1
+                months = round(days / 30.4375)
+                self.period_duration_months = int(months)
+            else:
+                self.period_duration_months = 0
+        else:
+            self.period_duration_months = 0
 
 
     def fill_department_head(self):

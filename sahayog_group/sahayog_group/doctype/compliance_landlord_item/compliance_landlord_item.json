@@ -1,7 +1,7 @@
 {
  "actions": [],
  "allow_rename": 1,
- "creation": "2026-11-20 12:24:00.000000",
+ "creation": "2026-11-20 12:24:00",
  "doctype": "DocType",
  "editable_grid": 1,
  "engine": "InnoDB",
@@ -23,28 +23,29 @@
  ],
  "fields": [
   {
+   "description": "Full legal name of the landlord / property co-owner as per bank records & PAN.",
    "fieldname": "landlord_name",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Landlord Name",
-   "reqd": 1,
-   "description": "Full legal name of the landlord / property co-owner as per bank records & PAN."
+   "reqd": 1
   },
   {
+   "description": "10-digit Permanent Account Number (PAN) of the landlord for TDS reporting.",
    "fieldname": "landlord_pan",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Landlord PAN",
-   "description": "10-digit Permanent Account Number (PAN) of the landlord for TDS reporting."
+   "reqd": 1
   },
   {
    "default": "100",
+   "description": "Ownership / rent payout entitlement share percentage (total across all landlords must equal 100%).",
    "fieldname": "share_ratio",
    "fieldtype": "Percent",
    "in_list_view": 1,
    "label": "Share Ratio (%)",
-   "reqd": 1,
-   "description": "Ownership / rent payout entitlement share percentage (total across all landlords must equal 100%)."
+   "reqd": 1
   },
   {
    "fieldname": "col_break_1",
@@ -52,44 +53,44 @@
   },
   {
    "default": "Sahayog Savings Account",
+   "description": "Method of disbursement: Sahayog internal savings account or external bank NEFT.",
    "fieldname": "payment_mode",
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Payment Mode",
    "options": "Sahayog Savings Account\nExternal Bank - NEFT",
-   "reqd": 1,
-   "description": "Method of disbursement: Sahayog internal savings account or external bank NEFT."
+   "reqd": 1
   },
   {
    "depends_on": "eval:doc.payment_mode=='Sahayog Savings Account'",
+   "description": "Landlords active savings account number maintained with Sahayog Society.",
    "fieldname": "sahayog_account_no",
    "fieldtype": "Data",
    "label": "Sahayog Savings A/c No",
-   "description": "Landlords active savings account number maintained with Sahayog Society.",
    "mandatory_depends_on": "eval:doc.payment_mode=='Sahayog Savings Account'"
   },
   {
    "depends_on": "eval:doc.payment_mode=='External Bank - NEFT'",
+   "description": "Name of the external commercial bank where landlord maintains their account.",
    "fieldname": "bank_name",
    "fieldtype": "Data",
    "label": "Bank Name",
-   "description": "Name of the external commercial bank where landlord maintains their account.",
    "mandatory_depends_on": "eval:doc.payment_mode=='External Bank - NEFT'"
   },
   {
    "depends_on": "eval:doc.payment_mode=='External Bank - NEFT'",
+   "description": "External bank account number for NEFT / RTGS rent credit.",
    "fieldname": "bank_account_no",
    "fieldtype": "Data",
    "label": "Bank Account No",
-   "description": "External bank account number for NEFT / RTGS rent credit.",
    "mandatory_depends_on": "eval:doc.payment_mode=='External Bank - NEFT'"
   },
   {
    "depends_on": "eval:doc.payment_mode=='External Bank - NEFT'",
+   "description": "11-character Indian Financial System Code (IFSC) of the beneficiary bank branch.",
    "fieldname": "ifsc_code",
    "fieldtype": "Data",
    "label": "IFSC Code",
-   "description": "11-character Indian Financial System Code (IFSC) of the beneficiary bank branch.",
    "mandatory_depends_on": "eval:doc.payment_mode=='External Bank - NEFT'"
   },
   {
@@ -98,38 +99,39 @@
   },
   {
    "default": "1",
+   "description": "Check if Tax Deducted at Source (TDS) under Section 194-I is applicable (Mandatory if annual rent > \u20b950,000).",
    "fieldname": "tds_applicable",
    "fieldtype": "Check",
-   "label": "TDS Applicable",
-   "description": "Check if Tax Deducted at Source (TDS) under Section 194-I is applicable (Mandatory if annual rent > ₹50,000)."
+   "label": "TDS Applicable"
   },
   {
    "default": "10",
    "depends_on": "eval:doc.tds_applicable==1",
+   "description": "Applicable percentage rate of TDS deduction (Standard 10% for individuals/HUF).",
    "fieldname": "tds_rate",
    "fieldtype": "Percent",
-   "label": "TDS Rate (%)",
-   "description": "Applicable percentage rate of TDS deduction (Standard 10% for individuals/HUF)."
+   "label": "TDS Rate (%)"
   },
   {
    "default": "0",
+   "description": "Check if landlord is registered under GST and GST is charged on rent invoice.",
    "fieldname": "gst_applicable",
    "fieldtype": "Check",
-   "label": "GST Applicable",
-   "description": "Check if landlord is registered under GST and GST is charged on rent invoice."
+   "label": "GST Applicable"
   },
   {
    "depends_on": "eval:doc.gst_applicable==1",
+   "description": "15-character Goods and Services Tax Identification Number (GSTIN) of the landlord.",
    "fieldname": "landlord_gstin",
    "fieldtype": "Data",
-   "label": "Landlord GSTIN",
-   "description": "15-character Goods and Services Tax Identification Number (GSTIN) of the landlord."
+   "label": "Landlord GSTIN"
   }
  ],
  "grid_page_length": 50,
  "istable": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-21 12:19:52.883341",
+ "modified": "2026-11-25 11:53:26.919709",
  "modified_by": "Administrator",
  "module": "Sahayog Group",
  "name": "Compliance Landlord Item",

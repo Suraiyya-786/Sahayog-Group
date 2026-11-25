@@ -1,0 +1,34 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-11-25 13:20:00",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "type_of_agreement",
+  "attachment"
+ ],
+ "fields": [
+  {
+   "fieldname": "type_of_agreement",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Type of Agreement",
+   "reqd": 1,
+   "options": "Legal Agreement\nService Agreement"
+  },
+  {
+   "fieldname": "attachment",
+   "fieldtype": "Attach",
+   "in_list_view": 1,
+   "label": "Attachment",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "module": "Sahayog Group",
+ "name": "Compliance Agreement Item",
+ "owner": "Administrator",
+ "permissions": []
+}

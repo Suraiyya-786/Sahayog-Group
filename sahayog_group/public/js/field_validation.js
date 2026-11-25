@@ -133,3 +133,48 @@ $(document).on("paste.syj_validation", "input[data-fieldname]", function (e) {
 	this.setRangeText(cleaned, start, end, "end");
 	$(this).trigger("input").trigger("change");
 });
+
+// Default files to Public in FileUploader
+(function () {
+	function patch_uploader() {
+		if (window.frappe && frappe.ui && frappe.ui.FileUploader && !frappe.ui.FileUploader._public_patched) {
+			const Orig = frappe.ui.FileUploader;
+			const Patched = function (opts) {
+				opts = opts || {};
+				opts.make_attachments_public = true;
+				const inst = new Orig(opts);
+				if (inst.uploader) {
+					const orig_add_files = inst.uploader.add_files;
+					if (orig_add_files) {
+						inst.uploader.add_files = function (file_array) {
+							orig_add_files.apply(this, arguments);
+							(this.files || []).forEach((f) => {
+								f.private = false;
+							});
+						};
+					}
+				}
+				return inst;
+			};
+			Patched.prototype = Orig.prototype;
+			Object.assign(Patched, Orig);
+			Patched._public_patched = true;
+			frappe.ui.FileUploader = Patched;
+		}
+
+		if (window.frappe && frappe.ui && frappe.ui.form && frappe.ui.form.ControlAttach && !frappe.ui.form.ControlAttach._public_patched) {
+			const orig_set_upload_options = frappe.ui.form.ControlAttach.prototype.set_upload_options;
+			frappe.ui.form.ControlAttach.prototype.set_upload_options = function () {
+				orig_set_upload_options.apply(this, arguments);
+				if (this.upload_options) {
+					this.upload_options.make_attachments_public = 1;
+				}
+			};
+			frappe.ui.form.ControlAttach._public_patched = true;
+		}
+	}
+
+	patch_uploader();
+	$(document).ready(patch_uploader);
+	setInterval(patch_uploader, 500);
+})();

@@ -24,7 +24,7 @@ def validate_landlords(doc):
         if no_of_owners > 0 and len(rows) != no_of_owners:
             errors.append(_("Total landlords ({0}) must match the specified No. of Owners ({1}).").format(len(rows), no_of_owners))
         if not rows:
-            frappe.throw(_("Add at least one Landlord in the Rent Details tab."), title=_("Landlords"))
+            frappe.throw(_("Add at least one Landlord in the Property Details tab."), title=_("Landlords"))
 
     remaining = 100.0
     for row in rows:
