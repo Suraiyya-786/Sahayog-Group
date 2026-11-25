@@ -30,9 +30,6 @@ frappe.listview_settings["Compliance"] = {
 			show_pending_requests_dialog(doc.name, title);
 		},
 	},
-	refresh(listview) {
-		reposition_action_buttons(listview);
-	},
 	post_render(listview) {
 		reposition_action_buttons(listview);
 	},

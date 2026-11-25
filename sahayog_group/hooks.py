@@ -305,8 +305,6 @@ doctype_js = {
 	"User": "public/js/user_compliance_reassign.js",
 }
 
-doctype_list_js = {
-	"Compliance": "public/js/compliance_list_custom.js",
-}
+
 
 after_migrate = ["sahayog_group.sahayog_group.roles.setup_roles"]
