@@ -176,5 +176,5 @@ $(document).on("paste.syj_validation", "input[data-fieldname]", function (e) {
 
 	patch_uploader();
 	$(document).ready(patch_uploader);
-	setInterval(patch_uploader, 500);
+	$(document).on("app_ready", patch_uploader);
 })();

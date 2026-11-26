@@ -67,7 +67,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "fetch_from": "compliance.sol_id",
    "fieldname": "sol_id",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -82,7 +81,6 @@
    "read_only": 1
   },
   {
-   "fetch_from": "compliance.branch_name",
    "fieldname": "branch_name",
    "fieldtype": "Data",
    "in_list_view": 1,
