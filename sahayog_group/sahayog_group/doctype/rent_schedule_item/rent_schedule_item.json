@@ -23,6 +23,7 @@
   "col_break_2",
   "gst_applicable",
   "landlord_gstin",
+  "gst_invoice_received",
   "gst_amount",
   "net_payable",
   "sec_inv",
@@ -31,14 +32,17 @@
   "invoice_amount",
   "col_break_3",
   "invoice_file",
-  "invoice_status"
+  "invoice_status",
+  "return_remarks",
+  "resubmitted_on"
  ],
  "fields": [
   {
    "fieldname": "landlord_name",
-   "fieldtype": "Data",
+   "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Landlord Name",
+   "options": "Supplier",
    "reqd": 1
   },
   {
@@ -129,6 +133,13 @@
    "label": "Landlord GSTIN"
   },
   {
+   "default": "0",
+   "fieldname": "gst_invoice_received",
+   "fieldtype": "Check",
+   "label": "GST Invoice Received",
+   "read_only": 1
+  },
+  {
    "fieldname": "gst_amount",
    "fieldtype": "Currency",
    "in_list_view": 1,
@@ -175,6 +186,18 @@
    "fieldtype": "Select",
    "label": "Invoice Status",
    "options": "Pending\nUploaded\nVerified\nRejected"
+  },
+  {
+   "fieldname": "return_remarks",
+   "fieldtype": "Small Text",
+   "label": "Return Remarks",
+   "read_only": 1
+  },
+  {
+   "fieldname": "resubmitted_on",
+   "fieldtype": "Datetime",
+   "label": "Resubmitted On",
+   "read_only": 1
   }
  ],
  "istable": 1,

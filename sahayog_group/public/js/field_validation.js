@@ -1,6 +1,8 @@
 const SYJ_LANDLORD_FIELDS = {
 	landlord_name: "letters",
 	landlord_pan: "pan",
+	contact_mobile: "digits:10",
+	contact_email: "email",
 	bank_name: "letters",
 	sahayog_account_no: "digits:15",
 	bank_account_no: "digits",

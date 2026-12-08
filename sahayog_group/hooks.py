@@ -298,10 +298,19 @@ doc_events = {
 		"validate": "sahayog_group.sahayog_group.audit_controls.request_validate",
 		"on_update": "sahayog_group.sahayog_group.audit_controls.request_on_update",
 	},
+	"Payment Entry": {
+		"validate": "sahayog_group.sahayog_group.rent_landlord_validation.validate_payment_entry_compliance_landlord",
+	},
 }
 
 doctype_js = {
 	"User": "public/js/user_compliance_reassign.js",
+	"Supplier": "public/js/supplier_landlord_view.js",
+	"Payment Entry": "public/js/payment_entry_compliance.js",
+}
+
+doctype_tree_js = {
+	"Cost Center": "public/js/cost_center_tree.js",
 }
 
 

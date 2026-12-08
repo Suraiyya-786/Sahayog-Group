@@ -6,7 +6,7 @@ from calendar import month_name
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_months, flt, getdate, nowdate
+from frappe.utils import add_months, flt, getdate, now_datetime, nowdate
 
 INCREMENT_FREQ_MAP = {
 	"Every 11 Months": 11,
@@ -80,17 +80,75 @@ class RentPaymentSchedule(Document):
 			)
 
 	def update_invoice_status(self):
-		if self.status in ("Approved", "Paid", "Rejected"):
+		all_uploaded = True
+		has_rejected = False
+
+		for row in self.landlord_schedules:
+			requires_invoice = row.payment_mode == "External Bank - NEFT" or bool(row.gst_applicable)
+			row.gst_invoice_received = 1 if (row.gst_applicable and row.invoice_file) else 0
+
+			if not requires_invoice:
+				continue
+
+			if row.invoice_status == "Rejected":
+				has_rejected = True
+				all_uploaded = False
+			elif not row.invoice_file:
+				row.invoice_status = "Pending"
+				all_uploaded = False
+			elif row.invoice_status in (None, "", "Pending"):
+				row.invoice_status = "Uploaded"
+
+		if self.status in ("Approved", "Paid"):
 			return
 
-		all_uploaded = True
-		for row in self.landlord_schedules:
-			if row.payment_mode == "External Bank - NEFT" or row.gst_applicable:
-				if not row.invoice_file:
-					all_uploaded = False
-					break
+		if has_rejected:
+			self.status = "Rejected"
+		elif all_uploaded:
+			self.status = "Invoices Uploaded"
+		else:
+			self.status = "Pending Invoices"
 
-		self.status = "Invoices Uploaded" if all_uploaded else "Pending Invoices"
+
+def _build_landlord_schedule_rows(comp):
+	"""Build Rent Schedule Item dicts from a Rent Compliance document."""
+	monthly_rent = flt(comp.monthly_rent)
+	rows = []
+	for l in comp.landlords:
+		ratio = flt(l.share_ratio) or 100.0
+		rows.append(
+			{
+				"landlord_name": l.landlord_name,
+				"landlord_pan": l.landlord_pan,
+				"share_ratio": ratio,
+				"payment_mode": l.payment_mode,
+				"sahayog_account_no": l.sahayog_account_no,
+				"bank_name": l.bank_name,
+				"bank_account_no": l.bank_account_no,
+				"ifsc_code": l.ifsc_code,
+				"gross_rent": round(monthly_rent * (ratio / 100.0), 2),
+				"tds_applicable": l.tds_applicable,
+				"tds_rate": l.tds_rate or 10.0,
+				"gst_applicable": l.gst_applicable,
+				"landlord_gstin": l.landlord_gstin,
+			}
+		)
+	return rows
+
+
+@frappe.whitelist()
+def get_compliance_landlord_defaults(compliance_name):
+	"""Return branch details and landlord schedule rows for a Rent Compliance."""
+	if not compliance_name:
+		return {}
+	comp = frappe.get_doc("Compliance", compliance_name)
+	if not comp.is_rent:
+		frappe.throw(_("{0} is not marked as Rent & Lease.").format(compliance_name))
+	return {
+		"sol_id": comp.sol_id or "",
+		"branch_name": comp.branch_name or "",
+		"landlord_schedules": _build_landlord_schedule_rows(comp),
+	}
 
 
 @frappe.whitelist()
@@ -116,39 +174,18 @@ def generate_monthly_rent_schedule_for_compliance(compliance_name, month=None, y
 	if existing:
 		return frappe.get_doc("Rent Payment Schedule", existing)
 
-	monthly_rent = flt(comp.monthly_rent)
 	schedule = frappe.get_doc(
 		{
 			"doctype": "Rent Payment Schedule",
 			"compliance": comp.name,
+			"sol_id": comp.sol_id,
+			"branch_name": comp.branch_name,
 			"rent_month": month,
 			"rent_year": year,
 			"due_date": today,
-			"landlord_schedules": [],
+			"landlord_schedules": _build_landlord_schedule_rows(comp),
 		}
 	)
-
-	for l in comp.landlords:
-		ratio = flt(l.share_ratio) or 100.0
-		l_gross = round(monthly_rent * (ratio / 100.0), 2)
-		schedule.append(
-			"landlord_schedules",
-			{
-				"landlord_name": l.landlord_name,
-				"landlord_pan": l.landlord_pan,
-				"share_ratio": ratio,
-				"payment_mode": l.payment_mode,
-				"sahayog_account_no": l.sahayog_account_no,
-				"bank_name": l.bank_name,
-				"bank_account_no": l.bank_account_no,
-				"ifsc_code": l.ifsc_code,
-				"gross_rent": l_gross,
-				"tds_applicable": l.tds_applicable,
-				"tds_rate": l.tds_rate or 10.0,
-				"gst_applicable": l.gst_applicable,
-				"landlord_gstin": l.landlord_gstin,
-			},
-		)
 
 	schedule.flags.ignore_permissions = True
 	schedule.insert()
@@ -222,3 +259,158 @@ def apply_auto_rent_increments():
 			f"Automatic Rent Escalation Applied: Monthly Rent revised from ₹{old_rent} to ₹{new_rent} (+{inc_pct}%). Next Increment Date: {doc.next_increment_date}",
 		)
 		frappe.logger("rent_increment").info(f"Escalation applied for {doc.name}: {old_rent} -> {new_rent}")
+
+
+ADMIN_PORTAL_ROLES = {"System Manager", "Compliance Master Admin", "Compliance Executive", "Compliance User"}
+REVIEWER_ROLES = {"System Manager", "Compliance Master Admin", "Compliance Checker"}
+
+
+def _ensure_role(allowed_roles):
+	if not (set(frappe.get_roles()) & allowed_roles):
+		frappe.throw(_("You are not authorized to perform this action."), frappe.PermissionError)
+
+
+@frappe.whitelist()
+def get_admin_invoice_queue(status_filter=None, month=None, year=None):
+	"""Return Rent Schedule Item rows requiring invoices for the Admin Invoice Portal."""
+	_ensure_role(ADMIN_PORTAL_ROLES | REVIEWER_ROLES)
+
+	conditions = ["(rsi.payment_mode = 'External Bank - NEFT' OR rsi.gst_applicable = 1)"]
+	values = {}
+
+	if status_filter and status_filter != "All":
+		conditions.append("rsi.invoice_status = %(status_filter)s")
+		values["status_filter"] = status_filter
+	if month:
+		conditions.append("rps.rent_month = %(month)s")
+		values["month"] = month
+	if year:
+		conditions.append("rps.rent_year = %(year)s")
+		values["year"] = int(year)
+
+	where_clause = " AND ".join(conditions)
+	return frappe.db.sql(
+		f"""
+		SELECT
+			rps.name AS schedule_name,
+			rps.compliance,
+			rps.sol_id,
+			rps.branch_name,
+			rps.zone,
+			rps.rent_month,
+			rps.rent_year,
+			rps.status AS schedule_status,
+			rps.rejection_reason AS schedule_rejection_reason,
+			rsi.name AS item_name,
+			rsi.landlord_name,
+			rsi.payment_mode,
+			rsi.gst_applicable,
+			rsi.gst_invoice_received,
+			rsi.gross_rent,
+			rsi.gst_amount,
+			rsi.tds_amount,
+			rsi.net_payable,
+			rsi.invoice_number,
+			rsi.invoice_date,
+			rsi.invoice_amount,
+			rsi.invoice_file,
+			rsi.invoice_status,
+			rsi.return_remarks,
+			rsi.resubmitted_on
+		FROM `tabRent Schedule Item` rsi
+		INNER JOIN `tabRent Payment Schedule` rps ON rps.name = rsi.parent
+		WHERE {where_clause}
+		ORDER BY
+			FIELD(rsi.invoice_status, 'Rejected', 'Pending', 'Uploaded', 'Verified'),
+			rps.rent_year DESC,
+			rps.modified DESC
+		""",
+		values,
+		as_dict=True,
+	)
+
+
+@frappe.whitelist()
+def upload_or_resubmit_invoice(
+	schedule_name,
+	item_name,
+	invoice_number,
+	invoice_date,
+	invoice_amount,
+	invoice_file,
+):
+	"""Allow Admin to upload a pending invoice or resubmit a rejected invoice."""
+	_ensure_role(ADMIN_PORTAL_ROLES)
+	if not invoice_file:
+		frappe.throw(_("Invoice Attachment is required."))
+
+	doc = frappe.get_doc("Rent Payment Schedule", schedule_name)
+	if doc.status in ("Approved", "Paid"):
+		frappe.throw(_("Cannot modify invoices on an {0} schedule.").format(doc.status))
+
+	target = next((r for r in doc.landlord_schedules if r.name == item_name), None)
+	if not target:
+		frappe.throw(_("Landlord schedule row {0} not found.").format(item_name))
+
+	was_rejected = target.invoice_status == "Rejected"
+	target.invoice_number = invoice_number
+	target.invoice_date = invoice_date
+	target.invoice_amount = flt(invoice_amount)
+	target.invoice_file = invoice_file
+	target.invoice_status = "Uploaded"
+	target.gst_invoice_received = 1 if target.gst_applicable else 0
+	if was_rejected:
+		target.resubmitted_on = now_datetime()
+
+	doc.flags.ignore_permissions = True
+	doc.save()
+
+	action_label = "resubmitted" if was_rejected else "uploaded"
+	doc.add_comment(
+		"Comment",
+		_("Invoice {0} {1} by {2} for {3}.").format(
+			invoice_number or "", action_label, frappe.session.user, target.landlord_name
+		),
+	)
+	return {"status": doc.status, "invoice_status": target.invoice_status}
+
+
+@frappe.whitelist()
+def review_schedule_invoice(schedule_name, item_name, action, remarks=None):
+	"""Verify or Reject an individual Rent Schedule Item invoice with return remarks."""
+	_ensure_role(REVIEWER_ROLES)
+	if action not in ("Verify", "Reject"):
+		frappe.throw(_("Invalid action: {0}").format(action))
+	if action == "Reject" and not (remarks or "").strip():
+		frappe.throw(_("Return remarks are mandatory when rejecting an invoice."))
+
+	doc = frappe.get_doc("Rent Payment Schedule", schedule_name)
+	if doc.status in ("Approved", "Paid"):
+		frappe.throw(_("Cannot review invoices on an {0} schedule.").format(doc.status))
+
+	target = next((r for r in doc.landlord_schedules if r.name == item_name), None)
+	if not target:
+		frappe.throw(_("Landlord schedule row {0} not found.").format(item_name))
+
+	if action == "Verify":
+		if not target.invoice_file:
+			frappe.throw(_("Cannot verify without an uploaded invoice attachment."))
+		target.invoice_status = "Verified"
+		target.return_remarks = ""
+	else:
+		target.invoice_status = "Rejected"
+		target.return_remarks = remarks.strip()
+		doc.rejection_reason = remarks.strip()
+
+	doc.flags.ignore_permissions = True
+	doc.save()
+	doc.add_comment(
+		"Comment",
+		_("Invoice for {0} marked as {1} by {2}.{3}").format(
+			target.landlord_name,
+			target.invoice_status,
+			frappe.session.user,
+			f" Remarks: {remarks.strip()}" if action == "Reject" else "",
+		),
+	)
+	return {"status": doc.status, "invoice_status": target.invoice_status}

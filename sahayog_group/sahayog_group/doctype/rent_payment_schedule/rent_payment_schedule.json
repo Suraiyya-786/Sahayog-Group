@@ -47,11 +47,11 @@
    "reqd": 1
   },
   {
-   "fetch_from": "compliance.compliance_company",
+   "fetch_from": "compliance.company",
    "fieldname": "company",
    "fieldtype": "Link",
    "label": "Company",
-   "options": "Compliance Company",
+   "options": "Company",
    "read_only": 1
   },
   {

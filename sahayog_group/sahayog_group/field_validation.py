@@ -11,6 +11,8 @@ ALNUM_RE = re.compile(r"^[\w\s.,/\-&'()]+$", re.UNICODE)
 LANDLORD_FIELDS = {
 	"landlord_name": "letters",
 	"landlord_pan": "pan",
+	"contact_mobile": "digits:10",
+	"contact_email": "email",
 	"bank_name": "letters",
 	"sahayog_account_no": "digits:15",
 	"bank_account_no": "digits",
@@ -33,6 +35,16 @@ DOCTYPE_FIELDS = {
 	"Compliance Landlord Item": LANDLORD_FIELDS,
 	"Rent Schedule Item": LANDLORD_FIELDS,
 	"Rent Payment Schedule": {"sol_id": "digits", "branch_name": "letters"},
+	"Supplier": {
+		"pan": "pan",
+		"contact_mobile": "digits:10",
+		"contact_email": "email",
+		"bank_name": "letters",
+		"sahayog_account_no": "digits:15",
+		"bank_account_no": "digits",
+		"ifsc_code": "ifsc",
+		"landlord_gstin": "gstin",
+	},
 	"Compliance Request": {"application_reference_no": "alphanumeric"},
 	"Evidence Item": {"period": "alphanumeric", "arn__reference_no": "alphanumeric"},
 	"Evidence File Version": {"period": "alphanumeric"},
@@ -133,11 +145,52 @@ def validate_fields(doc, fields, row_label=""):
 		doc.set(fieldname, validator(doc.get(fieldname), label, arg))
 
 
-def validate_doc(doc):
+def _validate_unique_supplier_pan(doc):
+	"""Ensure PAN is unique across all Supplier records."""
+	pan = (doc.get("pan") or doc.get("tax_id") or "").strip().upper()
+	if not pan or not PAN_RE.match(pan):
+		return
+
+	has_pan_col = frappe.db.has_column("Supplier", "pan")
+	current_name = doc.name or ""
+	if has_pan_col:
+		existing = frappe.db.sql(
+			"""
+			SELECT name FROM `tabSupplier`
+			WHERE name != %s
+			  AND (UPPER(IFNULL(pan, '')) = %s OR UPPER(IFNULL(tax_id, '')) = %s)
+			LIMIT 1
+			""",
+			(current_name, pan, pan),
+		)
+	else:
+		existing = frappe.db.sql(
+			"""
+			SELECT name FROM `tabSupplier`
+			WHERE name != %s
+			  AND UPPER(IFNULL(tax_id, '')) = %s
+			LIMIT 1
+			""",
+			(current_name, pan),
+		)
+
+	if existing:
+		frappe.throw(
+			_("PAN {0} is already registered for Supplier {1}. PAN must be unique.").format(
+				frappe.bold(pan), frappe.bold(existing[0][0])
+			),
+			title=_("Duplicate PAN"),
+		)
+
+
+def validate_doc(doc, method=None):
 	"""Validate every Sahayog doctype (and its child rows) before saving."""
 	rules = DOCTYPE_FIELDS.get(doc.doctype)
 	if rules:
 		validate_fields(doc, rules)
+
+	if doc.doctype == "Supplier":
+		_validate_unique_supplier_pan(doc)
 
 	for table_fieldname, child_doctype in CHILD_TABLE_FIELDS.items():
 		child_rules = DOCTYPE_FIELDS.get(child_doctype)

@@ -126,14 +126,14 @@ class ComplianceRequest(Document):
         rule = frappe.db.get_value(
             COMPLIANCE_DOCTYPE,
             self.compliance,
-            ["category", "department", "compliance_company", "project", "risk_tier"],
+            ["category", "department", "company", "project", "risk_tier"],
             as_dict=True,
         )
         if not rule:
             return
         self.category = rule.get("category")
         self.department = rule.get("department")
-        self.company = rule.get("compliance_company")
+        self.company = rule.get("company")
         self.project = rule.get("project")
         self.risk_tier = rule.get("risk_tier")
 

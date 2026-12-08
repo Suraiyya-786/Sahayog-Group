@@ -509,7 +509,7 @@ def _v_project_head(c):
 def _v_master_admin(c):
     masters = frappe.get_all(
         "Compliance",
-        fields=["name", "compliance_name", "department", "project", "compliance_company",
+        fields=["name", "compliance_name", "department", "project", "company",
                 "department_head", "recurrence", "start_date", "is_active"],
         limit_page_length=100000,
     )
@@ -531,7 +531,7 @@ def _v_master_admin(c):
             missing.append([_link(m.compliance_name or m.name, m.name, "Compliance"), ", ".join(gaps)])
     seen, dups = {}, []
     for m in masters:
-        key = ((m.compliance_name or "").strip().lower(), m.department, m.project, m.compliance_company)
+        key = ((m.compliance_name or "").strip().lower(), m.department, m.project, m.company)
         seen.setdefault(key, []).append(m.name)
     for k, v in seen.items():
         if len(v) > 1:

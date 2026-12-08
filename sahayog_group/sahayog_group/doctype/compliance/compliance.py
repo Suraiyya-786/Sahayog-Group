@@ -6,7 +6,7 @@ from frappe.query_builder import DocType
 from frappe.query_builder.functions import Coalesce
 from frappe.utils import add_days, add_months, escape_html, getdate, nowdate
 from sahayog_group.sahayog_group.rent_increment_helper import generate_rent_increments
-from sahayog_group.sahayog_group.rent_landlord_validation import validate_landlords
+from sahayog_group.sahayog_group.rent_landlord_validation import validate_landlords, sync_landlord_suppliers
 
 
 class Compliance(Document):
@@ -22,6 +22,7 @@ class Compliance(Document):
         self.validate_maker_checker()
         self.calculate_period_duration()
         validate_landlords(self)
+        sync_landlord_suppliers(self)
         generate_rent_increments(self)
 
     def calculate_period_duration(self):
@@ -73,7 +74,7 @@ class Compliance(Document):
     def validate_duplicate(self):
         """Same Compliance Name is allowed for a different Department / Project / Company, not for the same combination."""
         filters = {"compliance_name": self.compliance_name, "name": ["!=", self.name or ""]}
-        for f in ("department", "project", "compliance_company"):
+        for f in ("department", "project", "company"):
             value = self.get(f)
             filters[f] = value if value else ["is", "not set"]
         dup = frappe.db.exists("Compliance", filters)
@@ -119,7 +120,7 @@ def auto_create_compliance_requests_for_doc(doc):
     Cycle N: starts at Previous Due Date, due at start + recurrence.
     Auto-created when today >= (start_date - days_to_start_in_advance).
     """
-    if not doc.start_date or not doc.is_active:
+    if doc.get("is_rent") or not doc.start_date or not doc.is_active:
         return
 
     today = getdate(nowdate())
@@ -174,7 +175,7 @@ def create_request(compliance_doc, start_date, due_date, previous_record=None):
         "category": compliance_doc.category,
         "project": compliance_doc.project,
         "department": compliance_doc.department,
-        "company": compliance_doc.compliance_company,
+        "company": compliance_doc.company,
         "risk_tier": compliance_doc.risk_tier,
         "responsible_person": get_role_user("Responsible Person"),
         "backup_owner": get_role_user("Backup Owner"),
@@ -194,7 +195,7 @@ def create_request(compliance_doc, start_date, due_date, previous_record=None):
 
 def check_and_create_all_compliance_requests():
     """Daily scheduler job: creates the next Request when today reaches (due-cycle start - days in advance)."""
-    names = frappe.get_all("Compliance", filters={"is_active": 1, "start_date": ["is", "set"]}, pluck="name")
+    names = frappe.get_all("Compliance", filters={"is_active": 1, "is_rent": 0, "start_date": ["is", "set"]}, pluck="name")
     for name in names:
         try:
             auto_create_compliance_requests_for_doc(frappe.get_doc("Compliance", name))
@@ -210,6 +211,8 @@ def get_requests_html(compliance_name=None):
         return "<p class='text-muted' style='padding: 15px;'>Please save the Compliance first to view requests.</p>"
 
     doc = frappe.get_doc("Compliance", compliance_name)
+    if doc.is_rent:
+        return ""
     requests = frappe.get_all(
         "Compliance Request",
         filters={"compliance": compliance_name},
@@ -446,3 +449,159 @@ def cost_center_query(doctype, txt, searchfield, start, page_len, filters):
     )
 
     return query.run(as_list=True)
+
+
+@frappe.whitelist()
+def get_rent_accounting_summary(compliance_name):
+    """Return accounting setup checklist details for a Rent Compliance record."""
+    if not compliance_name or not frappe.db.exists("Compliance", compliance_name):
+        return {}
+
+    doc = frappe.get_doc("Compliance", compliance_name)
+    if not doc.is_rent:
+        return {}
+
+    landlord_details = []
+    for row in (doc.get("landlords") or []):
+        sup = row.supplier or row.landlord_name
+        if not sup:
+            continue
+        payable_account = frappe.db.get_value(
+            "Party Account",
+            {"parenttype": "Supplier", "parent": sup},
+            "account",
+        ) or ""
+        sup_info = frappe.db.get_value(
+            "Supplier",
+            sup,
+            ["default_bank_account", "landlord_payment_mode", "sahayog_account_no", "bank_account_no"],
+            as_dict=True,
+        ) or {}
+        bank_account = sup_info.get("default_bank_account") or ""
+        ba_info = (
+            frappe.db.get_value("Bank Account", bank_account, ["bank", "bank_account_no"], as_dict=True)
+            if bank_account else {}
+        ) or {}
+        bank_name = ba_info.get("bank") or ""
+        is_sahayog = (
+            "sahayog" in bank_name.lower()
+            if bank_name
+            else sup_info.get("landlord_payment_mode") == "Sahayog Savings Account"
+        )
+        bank_type = "Sahayog Society" if is_sahayog else ("External Bank - NEFT" if (bank_account or sup_info.get("landlord_payment_mode")) else "")
+        acc_no = ba_info.get("bank_account_no") or sup_info.get("sahayog_account_no") or sup_info.get("bank_account_no") or ""
+        landlord_details.append({
+            "supplier": sup,
+            "share_ratio": row.share_ratio or 0,
+            "payable_account": payable_account,
+            "bank_account": bank_account,
+            "bank_account_no": acc_no,
+            "bank_type": bank_type,
+        })
+
+    return {
+        "branch": doc.branch or "",
+        "landlords": landlord_details,
+    }
+
+
+@frappe.whitelist()
+def get_landlord_payment_history_html(compliance_name=None):
+    """Return HTML table of submitted Payment Entries for landlords linked to a Rent Compliance."""
+    if not compliance_name or compliance_name in ["None", "undefined", "null"] or not frappe.db.exists("Compliance", compliance_name):
+        return "<p class='text-muted' style='padding: 10px 0;'>Please save the Compliance first to view payment history.</p>"
+
+    doc = frappe.get_doc("Compliance", compliance_name)
+    if not doc.is_rent:
+        return ""
+
+    suppliers = list({
+        (row.supplier or row.landlord_name)
+        for row in (doc.get("landlords") or [])
+        if (row.supplier or row.landlord_name)
+    })
+    if not suppliers:
+        return "<p class='text-muted' style='padding: 10px 0;'>No landlords linked to this Compliance.</p>"
+
+    pe_filters = {
+        "party_type": "Supplier",
+        "party": ["in", suppliers],
+        "docstatus": 1,
+    }
+    if frappe.db.has_column("Payment Entry", "compliance"):
+        pe_filters["compliance"] = doc.name
+
+    payments = frappe.get_list(
+        "Payment Entry",
+        filters=pe_filters,
+        fields=[
+            "name",
+            "posting_date",
+            "party",
+            "party_name",
+            "paid_amount",
+            "mode_of_payment",
+            "reference_no",
+            "status",
+        ],
+        order_by="posting_date desc, creation desc",
+    )
+
+    if not payments:
+        return "<p class='text-muted' style='padding: 10px 0;'>No completed payments found for the linked landlord(s).</p>"
+
+    total_paid = sum(float(p.paid_amount or 0) for p in payments)
+    total_paid_fmt = frappe.format(total_paid, {"fieldtype": "Currency"})
+
+    rows_html = []
+    for p in payments:
+        pe_link = f"<a href='/desk/payment-entry/{escape_html(p.name)}' style='font-weight: 600;'>{escape_html(p.name)}</a>"
+        post_date = frappe.format(p.posting_date, {"fieldtype": "Date"}) if p.posting_date else "-"
+        landlord = escape_html(p.party_name or p.party or "-")
+        mode = escape_html(p.mode_of_payment or "-")
+        ref_no = escape_html(p.reference_no or "-")
+        amount = frappe.format(p.paid_amount or 0, {"fieldtype": "Currency"})
+        status_label = escape_html(p.status or "Submitted")
+        badge = f"<span class='indicator-pill green'>{status_label}</span>"
+        rows_html.append(
+            f"<tr>"
+            f"<td style='vertical-align: middle;'>{pe_link}</td>"
+            f"<td style='vertical-align: middle; white-space: nowrap;'>{post_date}</td>"
+            f"<td style='vertical-align: middle;'>{landlord}</td>"
+            f"<td style='vertical-align: middle;'>{mode}</td>"
+            f"<td style='vertical-align: middle;'>{ref_no}</td>"
+            f"<td style='vertical-align: middle; text-align: right; font-weight: 600; white-space: nowrap;'>{amount}</td>"
+            f"<td style='vertical-align: middle; text-align: center;'>{badge}</td>"
+            f"</tr>"
+        )
+
+    table_body = "\n".join(rows_html)
+    return (
+        "<div style='padding: 4px 0;'>"
+        "<div style='display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;'>"
+        "<div style='font-size: 14px; font-weight: 700; color: var(--text-color, #1f272e);'>Landlord Payment History</div>"
+        "<div style='display: flex; align-items: center; gap: 8px; flex-wrap: wrap;'>"
+        f"<span class='indicator-pill blue no-indicator-dot' style='font-size: 12px; font-weight: 600; padding: 4px 10px;'>Completed Payments: {len(payments)}</span>"
+        f"<span class='indicator-pill green no-indicator-dot' style='font-size: 12px; font-weight: 600; padding: 4px 10px;'>Total Paid: {total_paid_fmt}</span>"
+        "</div>"
+        "</div>"
+        "<div style='overflow-x: auto; width: 100%;'>"
+        "<table class='table table-bordered table-hover' style='width: 100%; min-width: 720px; margin-bottom: 0; background: var(--card-bg, #ffffff);'>"
+        "<thead style='background-color: var(--table-header-bg, #f4f5f7);'>"
+        "<tr>"
+        "<th style='width: 18%;'>Payment Entry</th>"
+        "<th style='width: 12%;'>Posting Date</th>"
+        "<th style='width: 24%;'>Landlord</th>"
+        "<th style='width: 14%;'>Mode of Payment</th>"
+        "<th style='width: 12%;'>Reference No</th>"
+        "<th style='width: 11%; text-align: right;'>Paid Amount</th>"
+        "<th style='width: 9%; text-align: center;'>Status</th>"
+        "</tr>"
+        "</thead>"
+        "<tbody>"
+        + table_body +
+        "</tbody>"
+        "</table>"
+        "</div>"
+        "</div>"
+    )

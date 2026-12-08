@@ -51,7 +51,7 @@
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Company",
-   "options": "Compliance Company",
+   "options": "Company",
    "reqd": 1
   },
   {

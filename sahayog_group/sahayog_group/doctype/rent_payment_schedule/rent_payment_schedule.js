@@ -2,12 +2,91 @@
 // For license information, please see license.txt
 
 frappe.ui.form.on("Rent Payment Schedule", {
+	setup(frm) {
+		frm.set_query("compliance", () => ({
+			filters: { is_rent: 1 },
+		}));
+		frm.set_query("landlord_name", "landlord_schedules", () => ({
+			filters: { supplier_group: "Landlord" },
+		}));
+	},
+	compliance(frm) {
+		if (!frm.doc.compliance) {
+			frm.clear_table("landlord_schedules");
+			frm.refresh_field("landlord_schedules");
+			return;
+		}
+		frappe.call({
+			method: "sahayog_group.sahayog_group.doctype.rent_payment_schedule.rent_payment_schedule.get_compliance_landlord_defaults",
+			args: { compliance_name: frm.doc.compliance },
+			callback: (r) => {
+				const data = r.message || {};
+				frm.set_value("sol_id", data.sol_id || "");
+				frm.set_value("branch_name", data.branch_name || "");
+				frm.clear_table("landlord_schedules");
+				(data.landlord_schedules || []).forEach((row) => {
+					frm.add_child("landlord_schedules", row);
+				});
+				frm.refresh_field("landlord_schedules");
+			},
+		});
+	},
 	refresh(frm) {
 		if (frm.is_new()) return;
 
+		frm.add_custom_button(__("Admin Invoice Portal"), () => {
+			frappe.set_route("rent-invoice-portal");
+		});
 		setup_approval_actions(frm);
+		setup_invoice_review_actions(frm);
 	},
 });
+
+function setup_invoice_review_actions(frm) {
+	if (["Approved", "Paid"].includes(frm.doc.status)) return;
+
+	const is_reviewer =
+		frappe.user_roles.includes("Compliance Master Admin") ||
+		frappe.user_roles.includes("Compliance Checker") ||
+		frappe.user_roles.includes("System Manager");
+
+	const reviewable = (frm.doc.landlord_schedules || []).filter(
+		(r) => (r.payment_mode === "External Bank - NEFT" || r.gst_applicable) && r.invoice_file
+	);
+	if (is_reviewer && reviewable.length) {
+		frm.add_custom_button(__("Verify / Reject Invoice"), () => {
+			const opts = reviewable.map((r) => `${r.name} | ${r.landlord_name} (${r.invoice_status || "Pending"})`);
+			frappe.prompt(
+				[
+					{ fieldname: "row_choice", fieldtype: "Select", label: __("Landlord Invoice"), options: opts, reqd: 1 },
+					{ fieldname: "action", fieldtype: "Select", label: __("Action"), options: ["Verify", "Reject"], reqd: 1 },
+					{
+						fieldname: "remarks",
+						fieldtype: "Small Text",
+						label: __("Return Remarks"),
+						depends_on: "eval:doc.action=='Reject'",
+						mandatory_depends_on: "eval:doc.action=='Reject'",
+					},
+				],
+				(v) => {
+					const item_name = v.row_choice.split(" | ")[0];
+					frappe.call({
+						method: "sahayog_group.sahayog_group.doctype.rent_payment_schedule.rent_payment_schedule.review_schedule_invoice",
+						args: {
+							schedule_name: frm.doc.name,
+							item_name,
+							action: v.action,
+							remarks: v.remarks || "",
+						},
+						callback: () => frm.reload_doc(),
+					});
+				},
+				__("Review Landlord Invoice"),
+				__("Submit")
+			);
+		}, __("Actions"));
+	}
+}
 
 function setup_approval_actions(frm) {
 	const user = frappe.session.user;

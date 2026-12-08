@@ -14,7 +14,7 @@
   "category",
   "obligation_type",
   "cb_details_1",
-  "compliance_company",
+  "company",
   "department",
   "issuing_authority",
   "department_head",
@@ -28,9 +28,9 @@
   "legal_basis",
   "rent_details_tab",
   "branch_property_section",
+  "branch",
   "zone",
   "state",
-  "branch",
   "cb_rent_prop_1",
   "working_status",
   "area_sq_ft",
@@ -86,7 +86,13 @@
   "requests_section",
   "html_filg",
   "predecessor",
-  "is_critical_path"
+  "is_critical_path",
+  "rental_payment_history_tab",
+  "payment_history_section",
+  "landlord_payment_history_html",
+  "rental_payment_setup_tab",
+  "overview_section",
+  "rent_accounting_overview_html"
  ],
  "fields": [
   {
@@ -128,21 +134,22 @@
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "compliance_company",
+   "fieldname": "company",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Company",
-   "options": "Compliance Company",
+   "options": "Company",
    "reqd": 1
   },
   {
    "columns": 2,
+   "depends_on": "eval:!doc.is_rent",
    "fieldname": "department",
    "fieldtype": "Link",
    "in_list_view": 1,
    "label": "Department",
-   "options": "Compliance Department",
-   "reqd": 1
+   "mandatory_depends_on": "eval:!doc.is_rent",
+   "options": "Compliance Department"
   },
   {
    "fieldname": "issuing_authority",
@@ -221,9 +228,8 @@
   {
    "description": "Administrative operating zone of the branch property.",
    "fieldname": "zone",
-   "fieldtype": "Select",
-   "label": "Zone",
-   "options": "\nZONE-1\nZONE-2\nZONE-3\nZONE-4\nZONE-5\nZONE-6\nZONE-7"
+   "fieldtype": "Data",
+   "label": "Zone"
   },
   {
    "description": "State where the branch property is located.",
@@ -378,7 +384,8 @@
    "fieldname": "rent_increments",
    "fieldtype": "Table",
    "label": "Rent Increment Schedule",
-   "options": "Compliance Rent Increment Item"
+   "options": "Compliance Rent Increment Item",
+   "read_only": 1
   },
   {
    "fieldname": "landlords_section",
@@ -536,6 +543,7 @@
    "options": "Evidence Rule"
   },
   {
+   "depends_on": "eval:!doc.is_rent",
    "fieldname": "request_tab",
    "fieldtype": "Tab Break",
    "label": "Requests"
@@ -575,13 +583,45 @@
   {
    "fieldname": "section_break_cpqm",
    "fieldtype": "Section Break"
+  },
+  {
+   "depends_on": "eval:doc.is_rent==1",
+   "fieldname": "rental_payment_history_tab",
+   "fieldtype": "Tab Break",
+   "label": "Rental Payment History"
+  },
+  {
+   "fieldname": "payment_history_section",
+   "fieldtype": "Section Break",
+   "label": "Landlord Payment History"
+  },
+  {
+   "fieldname": "landlord_payment_history_html",
+   "fieldtype": "HTML",
+   "label": "Landlord Payment History"
+  },
+  {
+   "depends_on": "eval:doc.is_rent==1",
+   "fieldname": "rental_payment_setup_tab",
+   "fieldtype": "Tab Break",
+   "label": "Rental Payment Setup"
+  },
+  {
+   "fieldname": "overview_section",
+   "fieldtype": "Section Break",
+   "label": "Rent Accounting Overview"
+  },
+  {
+   "fieldname": "rent_accounting_overview_html",
+   "fieldtype": "HTML",
+   "label": "Rent Accounting Overview"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-25 15:40:51.933583",
+ "modified": "2026-11-26 13:23:36.319031",
  "modified_by": "Administrator",
  "module": "Sahayog Group",
  "name": "Compliance",
