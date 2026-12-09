@@ -39,6 +39,7 @@ frappe.ui.form.on("Rent Payment Schedule", {
 		});
 		setup_approval_actions(frm);
 		setup_invoice_review_actions(frm);
+		setup_payment_actions(frm);
 	},
 });
 
@@ -123,4 +124,59 @@ function setup_approval_actions(frm) {
 			);
 		}, __("Actions"));
 	}
+}
+
+function setup_payment_actions(frm) {
+	const is_admin =
+		frappe.user_roles.includes("Compliance Master Admin") ||
+		frappe.user_roles.includes("System Manager") ||
+		frappe.user_roles.includes("Compliance Executive");
+
+	if (!is_admin || !["Approved", "Invoices Uploaded", "Paid"].includes(frm.doc.status)) return;
+
+	frm.add_custom_button(__("Create Payment Entries"), () => {
+		frappe.confirm(__("Create Payment Entry for each landlord row (net payable)? Existing entries will be skipped."), () => {
+			frappe.call({
+				method: "sahayog_group.sahayog_group.doctype.rent_payment_schedule.rent_payment_schedule.make_payment_entries",
+				args: { schedule_name: frm.doc.name, submit: 0 },
+				freeze: true,
+				callback: (r) => {
+					const msg = r.message || {};
+					frappe.msgprint({
+						title: __("Payment Entries"),
+						message: __("Created: {0}<br>Skipped (already exists): {1}", [
+							(msg.created || []).join(", ") || "-",
+							(msg.skipped || []).join(", ") || "-",
+						]),
+						indicator: "green",
+					});
+				},
+			});
+		});
+	}, __("Actions"));
+
+	frm.add_custom_button(__("Export NEFT Rows"), () => {
+		frappe.call({
+			method: "sahayog_group.sahayog_group.doctype.rent_payment_schedule.rent_payment_schedule.get_neft_export_rows",
+			args: { schedule_name: frm.doc.name },
+			freeze: true,
+			callback: (r) => {
+				const rows = r.message || [];
+				if (!rows.length) {
+					frappe.msgprint(__("No NEFT landlord rows found."));
+					return;
+				}
+				const headers = Object.keys(rows[0]);
+				const csv = [headers.join(",")].concat(
+					rows.map((row) => headers.map((h) => `"${String(row[h] ?? "").replace(/"/g, '""')}"`).join(","))
+				).join("\n");
+				const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+				const link = document.createElement("a");
+				link.href = URL.createObjectURL(blob);
+				link.download = `${frm.doc.name}-neft.csv`;
+				link.click();
+				URL.revokeObjectURL(link.href);
+			},
+		});
+	}, __("Actions"));
 }

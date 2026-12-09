@@ -25,6 +25,9 @@ frappe.ui.form.on("Compliance", {
 	refresh(frm) {
 
  
+		if (frm.is_new()) {
+			set_company_by_rent(frm);
+		}
 		set_category_indicator(frm);
 		load_requests_table(frm);
 		calculate_period_duration_months(frm);
@@ -54,11 +57,15 @@ frappe.ui.form.on("Compliance", {
 	},
 
 	is_rent(frm) {
+		set_company_by_rent(frm);
 		if (frm.doc.is_rent) {
 			frm.set_value("category", "Rent & Lease");
 			if (!frm.doc.obligation_type) frm.set_value("obligation_type", "Agreement");
 			if (!frm.doc.recurrence) frm.set_value("recurrence", "Monthly");
 			if (!frm.doc.no_of_owners) frm.set_value("no_of_owners", 1);
+		} else {
+			if (frm.doc.category === "Rent & Lease") frm.set_value("category", "");
+			if (frm.doc.obligation_type === "Agreement") frm.set_value("obligation_type", "");
 		}
 		setup_landlord_supplier_button(frm);
 	},
@@ -913,4 +920,13 @@ function apply_default_tds_for_landlords(frm, cdt, cdn) {
 			}
 		}
 	});
+}
+
+function set_company_by_rent(frm) {
+	const target_company = frm.doc.is_rent
+		? "Sahayog Multistate Credit Co-op Society Pvt Ltd."
+		: "Sahayog Super Multispecialty Hospital";
+	if (frm.doc.company !== target_company) {
+		frm.set_value("company", target_company);
+	}
 }

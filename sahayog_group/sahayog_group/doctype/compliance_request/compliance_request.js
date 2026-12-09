@@ -2,7 +2,13 @@
 // For license information, please see license.txt
 
 frappe.ui.form.on("Compliance Request", {
-	compliance: set_default_due_date,
+	onload(frm) {
+		if (frm.is_new() && frm.doc.compliance) {
+			set_compliance_defaults(frm);
+		}
+	},
+
+	compliance: set_compliance_defaults,
 
 	refresh(frm) {
 		if (frm.is_new()) return;
@@ -126,18 +132,38 @@ frappe.ui.form.on("Compliance Request", {
 	},
 });
 
-// Default Due Date for a new Request (does not overwrite a date the user typed)
-function set_default_due_date(frm) {
+// Auto-populate Compliance metadata, assignments, evidence items, and default Due Date on selecting Compliance
+function set_compliance_defaults(frm) {
 	if (!frm.is_new() || !frm.doc.compliance) return;
-	if (frm.doc.due_date && frm.doc.due_date !== frm._auto_due_date) return;
+	if (frm._defaults_loading_for === frm.doc.compliance) return;
+	frm._defaults_loading_for = frm.doc.compliance;
 	frappe.call({
-		method: "sahayog_group.sahayog_group.doctype.compliance_request.compliance_request.get_default_due_date",
+		method: "sahayog_group.sahayog_group.doctype.compliance_request.compliance_request.get_compliance_defaults",
 		args: { compliance: frm.doc.compliance },
 		callback(r) {
-			if (r.message) {
-				frm._auto_due_date = r.message;
-				frm.set_value("due_date", r.message);
+			frm._defaults_loading_for = null;
+			const data = r.message || {};
+			const fields = [
+				"category", "department", "company", "project", "risk_tier",
+				"responsible_person", "backup_owner", "reviewer",
+				"department_head", "unit_head", "central_compliance_owner",
+				"validity_end",
+			];
+			fields.forEach((f) => {
+				frm.set_value(f, data[f] || "");
+			});
+			if (data.due_date && (!frm.doc.due_date || frm.doc.due_date === frm._auto_due_date)) {
+				frm._auto_due_date = data.due_date;
+				frm.set_value("due_date", data.due_date);
 			}
+			frm.clear_table("evidence_items");
+			(data.evidence_items || []).forEach((item) => {
+				const row = frm.add_child("evidence_items");
+				row.evidence_type = item.evidence_type;
+				row.is_mandatory = item.is_mandatory;
+				row.is_payment_proof = item.is_payment_proof;
+			});
+			frm.refresh_field("evidence_items");
 		},
 	});
 }

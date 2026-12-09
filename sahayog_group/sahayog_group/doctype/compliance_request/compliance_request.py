@@ -77,6 +77,59 @@ REQUEST_FIELDS = [
 ]
 
 
+def _get_compliance_rule_and_assignments(compliance_name):
+    """Return rule metadata and role-to-user mapping from Compliance."""
+    rule = frappe.db.get_value(
+        COMPLIANCE_DOCTYPE,
+        compliance_name,
+        ["category", "department", "company", "project", "risk_tier", "end_date"],
+        as_dict=True,
+    )
+    if not rule:
+        return None, {}
+    rule["validity_end"] = rule.pop("end_date", None)
+
+    assignments = frappe.get_all(
+        "Compliance Assignment Item",
+        filters={"parent": compliance_name, "parenttype": COMPLIANCE_DOCTYPE},
+        fields=["role", "user"],
+    )
+    role_map = {
+        "Responsible Person": "responsible_person",
+        "Backup Owner": "backup_owner",
+        "Reviewer": "reviewer",
+        "Department Head": "department_head",
+        "Unit Head": "unit_head",
+        "Central Compliance Owner": "central_compliance_owner",
+    }
+    assigned = {}
+    for row in assignments:
+        field = role_map.get(row.role)
+        if field and row.user:
+            assigned[field] = row.user
+    return rule, assigned
+
+
+@frappe.whitelist()
+def get_compliance_defaults(compliance=None):
+    """Return Compliance metadata, assignments, and default due_date for form auto-population."""
+    if not compliance or not frappe.db.exists(COMPLIANCE_DOCTYPE, compliance):
+        return {}
+    rule, assigned = _get_compliance_rule_and_assignments(compliance)
+    if not rule:
+        return {}
+    data = dict(rule)
+    data.update(assigned)
+    data["due_date"] = get_default_due_date(compliance=compliance)
+    data["evidence_items"] = frappe.get_all(
+        "Evidence Rule",
+        filters={"parent": compliance, "parenttype": COMPLIANCE_DOCTYPE},
+        fields=["evidence_type", "is_mandatory", "is_payment_proof"],
+        order_by="idx asc",
+    )
+    return data
+
+
 class ComplianceRequest(Document):
     def validate(self):
         self.set_from_rule()
@@ -123,38 +176,16 @@ class ComplianceRequest(Document):
         """Everything about the obligation comes from the Compliance."""
         if not self.compliance or not frappe.db.exists(COMPLIANCE_DOCTYPE, self.compliance):
             return
-        rule = frappe.db.get_value(
-            COMPLIANCE_DOCTYPE,
-            self.compliance,
-            ["category", "department", "company", "project", "risk_tier"],
-            as_dict=True,
-        )
+        rule, assigned = _get_compliance_rule_and_assignments(self.compliance)
         if not rule:
             return
-        self.category = rule.get("category")
-        self.department = rule.get("department")
-        self.company = rule.get("company")
-        self.project = rule.get("project")
-        self.risk_tier = rule.get("risk_tier")
-
-        # Fetch role assignments from Compliance Assignment Item
-        assignments = frappe.get_all(
-            "Compliance Assignment Item",
-            filters={"parent": self.compliance, "parenttype": COMPLIANCE_DOCTYPE},
-            fields=["role", "user"],
-        )
-        role_map = {
-            "Responsible Person": "responsible_person",
-            "Backup Owner": "backup_owner",
-            "Reviewer": "reviewer",
-            "Department Head": "department_head",
-            "Unit Head": "unit_head",
-            "Central Compliance Owner": "central_compliance_owner",
-        }
-        for row in assignments:
-            field = role_map.get(row.role)
-            if field and not self.get(field):
-                self.set(field, row.user)
+        for key, value in rule.items():
+            if key == "validity_end" and self.get("validity_end"):
+                continue
+            self.set(key, value)
+        for field, user in assigned.items():
+            if not self.get(field):
+                self.set(field, user)
 
     # ---------- dates ----------
     def set_original_due_date(self):

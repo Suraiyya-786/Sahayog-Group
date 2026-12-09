@@ -414,3 +414,106 @@ def review_schedule_invoice(schedule_name, item_name, action, remarks=None):
 		),
 	)
 	return {"status": doc.status, "invoice_status": target.invoice_status}
+
+
+@frappe.whitelist()
+def make_payment_entries(schedule_name, submit=0):
+	"""Create Payment Entry drafts (or submit) for each landlord row in an approved rent schedule."""
+	_ensure_role(REVIEWER_ROLES | ADMIN_PORTAL_ROLES)
+	doc = frappe.get_doc("Rent Payment Schedule", schedule_name)
+	if doc.status not in ("Approved", "Paid", "Invoices Uploaded"):
+		frappe.throw(_("Payment Entries can be created only for Approved/Invoices Uploaded schedules."))
+
+	company = doc.company or frappe.db.get_value("Compliance", doc.compliance, "company")
+	paid_from = (
+		frappe.db.get_value("Company", company, "default_cash_account")
+		or frappe.db.get_value("Account", {"account_name": "Cash", "company": company, "is_group": 0}, "name")
+	)
+	paid_to = (
+		frappe.db.get_value("Account", {"account_name": "Landlord Payable", "company": company, "is_group": 0}, "name")
+		or frappe.db.get_value("Company", company, "default_payable_account")
+	)
+	if not paid_from or not paid_to:
+		frappe.throw(_("Default cash/payable account not found for company {0}.").format(company))
+
+	cost_center = frappe.db.get_value("Compliance", doc.compliance, "branch")
+	created = []
+	skipped = []
+	for row in doc.landlord_schedules:
+		amount = flt(row.net_payable)
+		if amount <= 0:
+			continue
+		reference_no = f"{doc.name}:{row.name}"
+		existing = frappe.db.exists(
+			"Payment Entry",
+			{"compliance": doc.compliance, "party_type": "Supplier", "party": row.landlord_name, "reference_no": reference_no, "docstatus": ["!=", 2]},
+		)
+		if existing:
+			skipped.append(existing)
+			continue
+
+		pe = frappe.get_doc(
+			{
+				"doctype": "Payment Entry",
+				"payment_type": "Pay",
+				"party_type": "Supplier",
+				"party": row.landlord_name,
+				"company": company,
+				"posting_date": nowdate(),
+				"paid_from": paid_from,
+				"paid_to": paid_to,
+				"paid_amount": amount,
+				"received_amount": amount,
+				"reference_no": reference_no,
+				"reference_date": nowdate(),
+				"mode_of_payment": "Cash" if row.payment_mode == "Sahayog Savings Account" else "Bank",
+				"compliance": doc.compliance,
+				"cost_center": cost_center,
+				"remarks": f"Rent {doc.rent_month} {doc.rent_year} | {doc.name} | {row.landlord_name} | Gross {row.gross_rent} TDS {row.tds_amount} GST {row.gst_amount} Net {row.net_payable}",
+			}
+		)
+		pe.setup_party_account_field()
+		pe.set_missing_values()
+		pe.set_missing_ref_details()
+		pe.insert(ignore_permissions=True)
+		if int(submit or 0):
+			pe.submit()
+		created.append(pe.name)
+
+	if not created and not skipped:
+		frappe.throw(_("No payable landlord rows found."))
+
+	return {"created": created, "skipped": skipped}
+
+
+@frappe.whitelist()
+def get_neft_export_rows(schedule_name):
+	"""Return NEFT/export rows for landlord schedule (External Bank - NEFT)."""
+	_ensure_role(REVIEWER_ROLES | ADMIN_PORTAL_ROLES)
+	doc = frappe.get_doc("Rent Payment Schedule", schedule_name)
+	rows = []
+	for row in doc.landlord_schedules:
+		if row.payment_mode != "External Bank - NEFT":
+			continue
+		rows.append(
+			{
+				"schedule": doc.name,
+				"compliance": doc.compliance,
+				"month": doc.rent_month,
+				"year": doc.rent_year,
+				"sol_id": doc.sol_id,
+				"branch_name": doc.branch_name,
+				"landlord_name": row.landlord_name,
+				"landlord_pan": row.landlord_pan,
+				"bank_name": row.bank_name,
+				"bank_account_no": row.bank_account_no,
+				"ifsc_code": row.ifsc_code,
+				"gross_rent": row.gross_rent,
+				"tds_amount": row.tds_amount,
+				"gst_amount": row.gst_amount,
+				"net_payable": row.net_payable,
+				"invoice_number": row.invoice_number,
+				"invoice_status": row.invoice_status,
+			}
+		)
+	return rows

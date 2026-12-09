@@ -3,7 +3,7 @@
  "allow_bulk_edit": 1,
  "allow_rename": 1,
  "autoname": "COMP-.YYYY.-.#####",
- "creation": "2026-11-21 14:39:59.904423",
+ "creation": "2026-12-09 13:27:22.472387",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -13,13 +13,17 @@
   "compliance_name",
   "category",
   "obligation_type",
+  "license_certificate_no",
   "cb_details_1",
   "company",
   "department",
   "issuing_authority",
+  "custodian",
   "department_head",
   "cb_details_2",
   "is_active",
+  "not_applicable",
+  "not_applicable_remarks",
   "is_project_based",
   "project",
   "description_section",
@@ -61,6 +65,7 @@
   "landlords",
   "schedule_tab",
   "schedule_section",
+  "date_of_issue",
   "start_date",
   "end_date",
   "cb_schedule_1",
@@ -157,6 +162,19 @@
    "label": "Issuing Authority"
   },
   {
+   "depends_on": "eval:!doc.is_rent",
+   "fieldname": "license_certificate_no",
+   "fieldtype": "Data",
+   "label": "License / Certificate No."
+  },
+  {
+   "depends_on": "eval:!doc.is_rent",
+   "fieldname": "custodian",
+   "fieldtype": "Link",
+   "label": "Custodian (Who Holds Custody)",
+   "options": "User"
+  },
+  {
    "fieldname": "department_head",
    "fieldtype": "Link",
    "hidden": 1,
@@ -173,6 +191,20 @@
    "fieldname": "is_active",
    "fieldtype": "Check",
    "label": "Is Active"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:!doc.is_rent",
+   "fieldname": "not_applicable",
+   "fieldtype": "Check",
+   "label": "Not Applicable"
+  },
+  {
+   "depends_on": "eval:doc.not_applicable==1",
+   "fieldname": "not_applicable_remarks",
+   "fieldtype": "Small Text",
+   "label": "Not Applicable Remarks",
+   "mandatory_depends_on": "eval:doc.not_applicable==1"
   },
   {
    "default": "0",
@@ -418,6 +450,12 @@
    "label": "Timeline & Recurrence"
   },
   {
+   "depends_on": "eval:!doc.is_rent",
+   "fieldname": "date_of_issue",
+   "fieldtype": "Date",
+   "label": "Date of Issue"
+  },
+  {
    "description": "Effective starting date of the compliance obligation or initial licence cycle.",
    "fieldname": "start_date",
    "fieldtype": "Date",
@@ -621,7 +659,7 @@
  "index_web_pages_for_search": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-26 13:23:36.319031",
+ "modified": "2026-12-09 13:33:14.995421",
  "modified_by": "Administrator",
  "module": "Sahayog Group",
  "name": "Compliance",

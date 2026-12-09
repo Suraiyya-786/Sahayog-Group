@@ -12,6 +12,13 @@ from sahayog_group.sahayog_group.rent_landlord_validation import validate_landlo
 class Compliance(Document):
     def validate(self):
         self.compliance_name = (self.compliance_name or getattr(self, "compliance", None) or "").strip()
+        target_company = (
+            "Sahayog Multistate Credit Co-op Society Pvt Ltd."
+            if self.is_rent
+            else "Sahayog Super Multispecialty Hospital"
+        )
+        if frappe.db.exists("Company", target_company):
+            self.company = target_company
         if self.is_rent:
             self.category = "Rent & Lease"
             if not self.obligation_type:
@@ -24,6 +31,9 @@ class Compliance(Document):
         validate_landlords(self)
         sync_landlord_suppliers(self)
         generate_rent_increments(self)
+
+    def on_update(self):
+        create_initial_request_if_needed(self)
 
     def calculate_period_duration(self):
         if self.start_date and self.end_date:
@@ -97,20 +107,35 @@ class Compliance(Document):
             )
 
 
+RECURRENCE_MONTH_MAP = {
+    "monthly": 1,
+    "quarterly": 3,
+    "half-yearly": 6,
+    "yearly": 12,
+    "annual": 12,
+    "every 2 years": 24,
+    "every 3 years": 36,
+    "every 5 years": 60,
+}
+
+
 def _calc_due_date(start_d, recurrence):
     if not start_d or not recurrence:
         return None
-    r = recurrence.strip().lower()
+    months = RECURRENCE_MONTH_MAP.get(recurrence.strip().lower())
     start_d = getdate(start_d)
-    if r == "monthly":
-        return add_months(start_d, 1)
-    elif r == "quarterly":
-        return add_months(start_d, 3)
-    elif r == "half-yearly":
-        return add_months(start_d, 6)
-    elif r == "yearly":
-        return add_months(start_d, 12)
-    return start_d
+    return add_months(start_d, months) if months else start_d
+
+
+def create_initial_request_if_needed(doc):
+    """Create the first Compliance Request immediately on master save if none exists yet."""
+    if doc.get("is_rent") or not doc.start_date or not doc.is_active:
+        return
+    if frappe.db.exists("Compliance Request", {"compliance": doc.name}):
+        return
+    cycle1_start = getdate(doc.start_date)
+    cycle1_due = _calc_due_date(cycle1_start, doc.recurrence)
+    create_request(doc, cycle1_start, cycle1_due)
 
 
 def auto_create_compliance_requests_for_doc(doc):
@@ -185,6 +210,7 @@ def create_request(compliance_doc, start_date, due_date, previous_record=None):
         "central_compliance_owner": get_role_user("Central Compliance Owner"),
         "due_date": due_date,
         "original_due_date": due_date,
+        "validity_end": compliance_doc.end_date,
         "status": "Upcoming",
         "previous_record": previous_record,
     })
