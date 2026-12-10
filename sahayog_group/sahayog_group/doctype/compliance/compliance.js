@@ -57,17 +57,28 @@ frappe.ui.form.on("Compliance", {
 	},
 
 	is_rent(frm) {
-		set_company_by_rent(frm);
+		if (frm._syncing_type) return;
+		handle_type_checkbox(frm, "is_rent", "Rent & Lease", "Agreement");
 		if (frm.doc.is_rent) {
-			frm.set_value("category", "Rent & Lease");
-			if (!frm.doc.obligation_type) frm.set_value("obligation_type", "Agreement");
 			if (!frm.doc.recurrence) frm.set_value("recurrence", "Monthly");
 			if (!frm.doc.no_of_owners) frm.set_value("no_of_owners", 1);
-		} else {
-			if (frm.doc.category === "Rent & Lease") frm.set_value("category", "");
-			if (frm.doc.obligation_type === "Agreement") frm.set_value("obligation_type", "");
 		}
 		setup_landlord_supplier_button(frm);
+	},
+
+	is_doctor(frm) {
+		if (frm._syncing_type) return;
+		handle_type_checkbox(frm, "is_doctor", "Professional Registrations", "Agreement");
+	},
+
+	is_vehicle(frm) {
+		if (frm._syncing_type) return;
+		handle_type_checkbox(frm, "is_vehicle", "Vehicle Compliance", "Licence");
+	},
+
+	category(frm) {
+		if (frm._syncing_type) return;
+		sync_type_from_category(frm);
 	},
 
 	department(frm) {
@@ -928,5 +939,56 @@ function set_company_by_rent(frm) {
 		: "Sahayog Super Multispecialty Hospital";
 	if (frm.doc.company !== target_company) {
 		frm.set_value("company", target_company);
+	}
+}
+
+const COMPLIANCE_TYPE_MAP = {
+	"Rent & Lease": { flag: "is_rent", obligation_type: "Agreement" },
+	"Professional Registrations": { flag: "is_doctor", obligation_type: "Agreement" },
+	"Vehicle Compliance": { flag: "is_vehicle", obligation_type: "Licence" },
+};
+
+function handle_type_checkbox(frm, active_flag, target_category, default_obligation) {
+	frm._syncing_type = true;
+	try {
+		if (frm.doc[active_flag]) {
+			["is_rent", "is_doctor", "is_vehicle"].forEach((f) => {
+				if (f !== active_flag && frm.doc[f]) frm.set_value(f, 0);
+			});
+			frm.set_value("category", target_category);
+			if (!frm.doc.obligation_type || ["Agreement", "Licence"].includes(frm.doc.obligation_type)) {
+				frm.set_value("obligation_type", default_obligation);
+			}
+		} else {
+			if (frm.doc.category === target_category) frm.set_value("category", "");
+			if (frm.doc.obligation_type === default_obligation) frm.set_value("obligation_type", "");
+		}
+		set_company_by_rent(frm);
+	} finally {
+		frm._syncing_type = false;
+	}
+}
+
+function sync_type_from_category(frm) {
+	const match = COMPLIANCE_TYPE_MAP[frm.doc.category];
+	frm._syncing_type = true;
+	try {
+		["is_rent", "is_doctor", "is_vehicle"].forEach((f) => {
+			const should_check = match ? match.flag === f : 0;
+			if (cint(frm.doc[f]) !== (should_check ? 1 : 0)) {
+				frm.set_value(f, should_check ? 1 : 0);
+			}
+		});
+		if (match) {
+			if (!frm.doc.obligation_type) frm.set_value("obligation_type", match.obligation_type);
+			if (match.flag === "is_rent") {
+				if (!frm.doc.recurrence) frm.set_value("recurrence", "Monthly");
+				if (!frm.doc.no_of_owners) frm.set_value("no_of_owners", 1);
+			}
+		}
+		set_company_by_rent(frm);
+		setup_landlord_supplier_button(frm);
+	} finally {
+		frm._syncing_type = false;
 	}
 }

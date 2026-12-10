@@ -18,3 +18,4 @@ sahayog_group.patches.setup_landlord_payable_account
 sahayog_group.patches.add_compliance_to_payment_entry
 sahayog_group.patches.enable_cost_center_zone_state_quick_entry
 sahayog_group.patches.ensure_hospital_company
+sahayog_group.patches.ensure_vehicle_category
