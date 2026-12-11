@@ -21,3 +21,4 @@ sahayog_group.patches.ensure_hospital_company
 sahayog_group.patches.ensure_vehicle_category
 sahayog_group.patches.add_compliance_category_configuration_to_company
 sahayog_group.patches.reset_compliance_categories
+sahayog_group.patches.sync_compliance_company_sidebar
