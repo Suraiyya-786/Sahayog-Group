@@ -177,11 +177,14 @@ frappe.ui.form.on("Compliance Landlord Item", {
 });
 
 function set_category_indicator(frm) {
-	if (frm.doc.category) {
-		frm.page.set_indicator(frm.doc.category, "blue");
-	} else {
+	if (!frm.doc.category) {
 		frm.page.clear_indicator();
+		return;
 	}
+	frappe.db.get_value("Compliance Category", frm.doc.category, "category").then((r) => {
+		const label = (r && r.message && r.message.category) || frm.doc.category;
+		frm.page.set_indicator(label, "blue");
+	});
 }
 
 function fill_department_head(frm) {
