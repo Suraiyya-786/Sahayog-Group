@@ -80,7 +80,7 @@
    "is_default_module": 0,
    "keep_closed": 0,
    "label": "Company",
-   "link_to": "Compliance Company",
+   "link_to": "Company",
    "link_type": "DocType",
    "open_in_new_tab": 0,
    "show_arrow": 0,
@@ -312,7 +312,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-28 15:16:13.697066",
+ "modified": "2026-12-11 17:06:00.000000",
  "modified_by": "Administrator",
  "module": "Sahayog Group",
  "name": "Compliance MS",
