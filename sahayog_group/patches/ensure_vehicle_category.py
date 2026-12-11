@@ -2,14 +2,14 @@ import frappe
 
 
 def execute():
-	"""Ensure Vehicle Compliance category exists in Compliance Category."""
-	cat = "Vehicle Compliance"
-	if not frappe.db.exists("Compliance Category", cat):
+	"""Ensure Vehicle category exists in Compliance Category."""
+	cat = "Vehicle"
+	if not frappe.db.exists("Compliance Category", {"category": cat}):
 		doc = frappe.get_doc(
 			{
 				"doctype": "Compliance Category",
 				"category": cat,
-				"description": "Hospital vehicle registrations, RC, insurance, PUC, permit, tax receipt and speed limit compliance.",
+				"description": "Compliance related to vehicle registration, insurance, PUC, permits, and fitness certificates.",
 				"is_active": 1,
 			}
 		)
