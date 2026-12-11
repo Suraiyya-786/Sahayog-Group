@@ -76,6 +76,11 @@ frappe.ui.form.on("Compliance", {
 		handle_type_checkbox(frm, "is_vehicle", "Vehicle Compliance", "Licence");
 	},
 
+	is_insurance(frm) {
+		if (frm._syncing_type) return;
+		handle_type_checkbox(frm, "is_insurance", "Insurance / Risk Transfer", "Agreement");
+	},
+
 	category(frm) {
 		if (frm._syncing_type) return;
 		sync_type_from_category(frm);
@@ -946,13 +951,14 @@ const COMPLIANCE_TYPE_MAP = {
 	"Rent & Lease": { flag: "is_rent", obligation_type: "Agreement" },
 	"Professional Registrations": { flag: "is_doctor", obligation_type: "Agreement" },
 	"Vehicle Compliance": { flag: "is_vehicle", obligation_type: "Licence" },
+	"Insurance / Risk Transfer": { flag: "is_insurance", obligation_type: "Agreement" },
 };
 
 function handle_type_checkbox(frm, active_flag, target_category, default_obligation) {
 	frm._syncing_type = true;
 	try {
 		if (frm.doc[active_flag]) {
-			["is_rent", "is_doctor", "is_vehicle"].forEach((f) => {
+			["is_rent", "is_doctor", "is_vehicle", "is_insurance"].forEach((f) => {
 				if (f !== active_flag && frm.doc[f]) frm.set_value(f, 0);
 			});
 			frm.set_value("category", target_category);
@@ -973,7 +979,7 @@ function sync_type_from_category(frm) {
 	const match = COMPLIANCE_TYPE_MAP[frm.doc.category];
 	frm._syncing_type = true;
 	try {
-		["is_rent", "is_doctor", "is_vehicle"].forEach((f) => {
+		["is_rent", "is_doctor", "is_vehicle", "is_insurance"].forEach((f) => {
 			const should_check = match ? match.flag === f : 0;
 			if (cint(frm.doc[f]) !== (should_check ? 1 : 0)) {
 				frm.set_value(f, should_check ? 1 : 0);

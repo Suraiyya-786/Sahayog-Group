@@ -94,7 +94,8 @@
    "fieldname": "failure_reason",
    "fieldtype": "Small Text",
    "label": "Failure Reason",
-   "read_only": 1
+   "read_only": 1,
+   "mandatory_depends_on": "eval:doc.delivery_status=='Failed'"
   },
   {
    "fieldname": "ack_section",

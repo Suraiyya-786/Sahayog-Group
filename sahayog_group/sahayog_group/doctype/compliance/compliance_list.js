@@ -1,7 +1,7 @@
 frappe.provide("frappe.listview_settings");
 
 frappe.listview_settings["Compliance"] = {
-	add_fields: ["compliance_name", "risk_tier", "is_active", "department", "category"],
+	add_fields: ["compliance_name", "risk_tier", "is_active", "department", "category", "is_rent", "is_doctor", "is_vehicle", "is_insurance"],
 	formatters: {
 		risk_tier(val) {
 			const colors = {

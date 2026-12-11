@@ -128,7 +128,8 @@
    "fieldname": "is_active",
    "fieldtype": "Check",
    "label": "Is Active",
-   "permlevel": 2
+   "permlevel": 2,
+   "mandatory_depends_on": "eval:doc.compliance"
   },
   {
    "fieldname": "people_section",
@@ -458,25 +459,29 @@
    "fieldname": "restart_work_date",
    "fieldtype": "Date",
    "label": "Restart Work Date",
-   "read_only": 1
+   "read_only": 1,
+   "mandatory_depends_on": "eval:doc.restart_work_date"
   },
   {
    "fieldname": "exception_reason",
    "fieldtype": "Small Text",
    "label": "Exception Reason / Justification",
-   "depends_on": "eval:doc.status==\"Exception Requested\" || doc.status==\"Exception Approved\" || doc.exception_reason"
+   "depends_on": "eval:doc.status==\"Exception Requested\" || doc.status==\"Exception Approved\" || doc.exception_reason",
+   "mandatory_depends_on": "eval:doc.status==\"Exception Requested\" || doc.status==\"Exception Approved\" || doc.exception_reason"
   },
   {
    "fieldname": "revised_target_date",
    "fieldtype": "Date",
    "label": "Revised Extension Date",
-   "depends_on": "eval:doc.status==\"Exception Requested\" || doc.status==\"Exception Approved\" || doc.revised_target_date"
+   "depends_on": "eval:doc.status==\"Exception Requested\" || doc.status==\"Exception Approved\" || doc.revised_target_date",
+   "mandatory_depends_on": "eval:doc.status==\"Exception Requested\" || doc.status==\"Exception Approved\" || doc.revised_target_date"
   },
   {
    "fieldname": "exception_attachment",
    "fieldtype": "Attach",
    "label": "Exception Authority Proof",
-   "depends_on": "eval:doc.status==\"Exception Requested\" || doc.status==\"Exception Approved\" || doc.exception_attachment"
+   "depends_on": "eval:doc.status==\"Exception Requested\" || doc.status==\"Exception Approved\" || doc.exception_attachment",
+   "mandatory_depends_on": "eval:doc.status==\"Exception Requested\" || doc.status==\"Exception Approved\" || doc.exception_attachment"
   },
   {
    "fieldname": "exception_approved_by",
@@ -484,7 +489,8 @@
    "label": "Exception Approved By",
    "options": "User",
    "read_only": 1,
-   "depends_on": "eval:doc.status==\"Exception Approved\" || doc.exception_approved_by"
+   "depends_on": "eval:doc.status==\"Exception Approved\" || doc.exception_approved_by",
+   "mandatory_depends_on": "eval:doc.status==\"Exception Approved\" || doc.exception_approved_by"
   }
  ],
  "grid_page_length": 50,

@@ -9,20 +9,25 @@ from sahayog_group.sahayog_group.rent_increment_helper import generate_rent_incr
 from sahayog_group.sahayog_group.rent_landlord_validation import validate_landlords, sync_landlord_suppliers
 
 
+# Single source of truth for the mutually-exclusive Compliance "types".
+# Must stay in sync with COMPLIANCE_TYPE_MAP in compliance.js.
+COMPLIANCE_TYPE_FLAGS = {
+    "is_rent": {"category": "Rent & Lease", "obligation_type": "Agreement"},
+    "is_doctor": {"category": "Professional Registrations", "obligation_type": "Agreement"},
+    "is_vehicle": {"category": "Vehicle Compliance", "obligation_type": "Licence"},
+    "is_insurance": {"category": "Insurance / Risk Transfer", "obligation_type": "Agreement"},
+}
+
+TYPE_MANAGED_OBLIGATION_TYPES = {"Agreement", "Licence"}
+
+
 class Compliance(Document):
     def validate(self):
         self.compliance_name = (self.compliance_name or getattr(self, "compliance", None) or "").strip()
-        target_company = (
-            "Sahayog Multistate Credit Co-op Society Pvt Ltd."
-            if self.is_rent
-            else "Sahayog Super Multispecialty Hospital"
-        )
-        if frappe.db.exists("Company", target_company):
-            self.company = target_company
-        if self.is_rent:
-            self.category = "Rent & Lease"
-            if not self.obligation_type:
-                self.obligation_type = "Agreement"
+        self.validate_type_flags()
+        self.apply_type_defaults()
+        self.apply_company()
+        self.validate_type_details()
         self.fill_department_head()
         self.validate_assignments()
         self.validate_duplicate()
@@ -34,6 +39,47 @@ class Compliance(Document):
 
     def on_update(self):
         create_initial_request_if_needed(self)
+
+    def get_active_compliance_types(self):
+        return [flag for flag in COMPLIANCE_TYPE_FLAGS if self.get(flag)]
+
+    def validate_type_flags(self):
+        """Only one of Rent / Doctor / Vehicle may be selected (BRD: single obligation type)."""
+        active = self.get_active_compliance_types()
+        if len(active) > 1:
+            frappe.throw(
+                _("Only one of Is Rent & Lease, Is Doctor / Consultant, Is Vehicle or Is Insurance can be selected."),
+                title=_("Compliance Type"),
+            )
+
+    def apply_type_defaults(self):
+        """Server-side mirror of the form logic so API / imports stay consistent."""
+        for flag in self.get_active_compliance_types():
+            config = COMPLIANCE_TYPE_FLAGS[flag]
+            self.category = config["category"]
+            if not self.obligation_type or self.obligation_type in TYPE_MANAGED_OBLIGATION_TYPES:
+                self.obligation_type = config["obligation_type"]
+
+    def apply_company(self):
+        target_company = (
+            "Sahayog Multistate Credit Co-op Society Pvt Ltd."
+            if self.is_rent
+            else "Sahayog Super Multispecialty Hospital"
+        )
+        if frappe.db.exists("Company", target_company):
+            self.company = target_company
+
+    def validate_type_details(self):
+        if self.is_doctor and not (self.doctor_name or "").strip():
+            frappe.throw(
+                _("Doctor name is required when Is Doctor / Consultant is selected."),
+                title=_("Doctor Details"),
+            )
+        if self.is_vehicle and not (self.vehicle_registration_no or "").strip():
+            frappe.throw(
+                _("Registration No. is required when Is Vehicle is selected."),
+                title=_("Vehicle Details"),
+            )
 
     def calculate_period_duration(self):
         if self.start_date and self.end_date:
