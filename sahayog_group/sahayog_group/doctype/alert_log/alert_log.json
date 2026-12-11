@@ -169,7 +169,7 @@
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Compliance Master Admin"
+   "role": "Compliance Master"
   },
   {
    "export": 1,
@@ -216,7 +216,7 @@
   },
   {
    "read": 1,
-   "role": "Compliance Department Head"
+   "role": "Department Head"
   },
   {
    "read": 1,
