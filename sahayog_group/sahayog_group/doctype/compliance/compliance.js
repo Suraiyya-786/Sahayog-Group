@@ -20,6 +20,26 @@ frappe.ui.form.on("Compliance", {
 				}
 			};
 		});
+
+		frm.set_query("role", "assignments", () => {
+			return {
+				filters: {
+					is_compliance: 1
+				}
+			};
+		});
+
+		// User options depend on the row's Role: only users holding that
+		// Role are offered (e.g. Department Head -> Department Head users).
+		frm.set_query("user", "assignments", (doc, cdt, cdn) => {
+			const row = cdt && cdn ? locals[cdt] && locals[cdt][cdn] : null;
+			return {
+				query: "sahayog_group.sahayog_group.doctype.compliance.compliance.user_role_query",
+				filters: {
+					role: row ? row.role || "" : "",
+				},
+			};
+		});
 	},
 
 	refresh(frm) {
@@ -112,6 +132,18 @@ frappe.ui.form.on("Compliance", {
 	end_date(frm) {
 		calculate_period_duration_months(frm);
 		calculate_rent_increments_client(frm);
+	},
+});
+
+frappe.ui.form.on("Compliance Assignment Item", {
+	// User options are filtered by the row's Role (see setup set_query), so
+	// changing Role invalidates the previously selected User.
+	role(frm, cdt, cdn) {
+		const row = locals[cdt] ? locals[cdt][cdn] : null;
+		if (row && row.user) {
+			frappe.model.set_value(cdt, cdn, "user", "");
+		}
+		frm.refresh_field("user", cdn, cdt);
 	},
 });
 
